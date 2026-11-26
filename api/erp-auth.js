@@ -163,17 +163,63 @@ export default async function handler(req, res) {
   }
 
   const { action } = req.body || {};
+  const clientIp = String((req.headers && (req.headers["x-forwarded-for"] || "")) || "").split(",")[0].trim() || "unknown";
+
+  // ── 次數限制(存在資料庫，不是伺服器記憶體)：無伺服器環境每個實例各記各的，攻擊者換實例就歸零，
+  // 所以計數寫進 erp_settings(key=rl_<雜湊>)，所有實例共用。資料庫讀寫失敗時退回記憶體計數，不讓登入整個壞掉。
+  const RL_WINDOW = 15 * 60 * 1000;
+  const rlKey = (k) => "rl_" + crypto.createHash("sha1").update(k).digest("hex").slice(0, 24);
+  async function rlLocked(k, max) {
+    try {
+      const r = await sbFetch(`/erp_settings?key=eq.${rlKey(k)}&select=value`);
+      if (r.ok) {
+        const j = await r.json();
+        const v = Array.isArray(j) && j[0] ? j[0].value : null;
+        if (v && Date.now() < v.reset && v.n >= max) return true;
+      }
+    } catch (e) { /* 退回記憶體 */ }
+    return throttled(k, max);
+  }
+  // 記一次失敗(或一次請求)：同一個視窗內累加，視窗過了就重新計
+  async function rlFail(k, windowMs = RL_WINDOW) {
+    noteFail(k, windowMs);
+    try {
+      const key = rlKey(k);
+      const r = await sbFetch(`/erp_settings?key=eq.${key}&select=value`);
+      const j = r.ok ? await r.json() : [];
+      const v = Array.isArray(j) && j[0] ? j[0].value : null;
+      const now = Date.now();
+      const next = (v && now < v.reset) ? { n: (v.n || 0) + 1, reset: v.reset } : { n: 1, reset: now + windowMs };
+      await sbFetch(`/erp_settings?on_conflict=key`, {
+        method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+        body: JSON.stringify({ key, value: next, updated_at: new Date().toISOString() }),
+      });
+    } catch (e) { /* 記憶體計數已經記了 */ }
+  }
+  async function rlClear(k) {
+    _fails.delete(k);
+    try { await sbFetch(`/erp_settings?key=eq.${rlKey(k)}`, { method: "DELETE", headers: { Prefer: "return=minimal" } }); } catch (e) {}
+  }
+
 
   // ── 發送通知信：訊息中心的訂單通知功能用，重用同一套RESEND_API_KEY設定 ──
   // 通用端點，主旨/內文由呼叫端傳入，不寫死特定通知內容，方便未來其他
   // 通知事件(不只出貨)也能共用同一個端點。
   if (action === "send-notification") {
     try {
+      // 必須是登入中的員工才能發信：以前完全不用登入，任何人都能用品牌的寄件網域對會員寄任意內容(釣魚信風險)
+      const meN = await authSession(false); if (!meN) return;
       const { to, subject, body } = req.body || {};
       if (!to || !subject || !body) {
         res.status(400).json({ error: "缺少必要參數(to/subject/body)" });
         return;
       }
+      if (String(subject).length > 200 || String(body).length > 5000) {
+        res.status(400).json({ error: "主旨或內文過長" });
+        return;
+      }
+      if (await rlLocked("mail:" + meN.id, 200)) { res.status(429).json({ error: "發信次數過多，請稍後再試" }); return; }
+      await rlFail("mail:" + meN.id, 60 * 60 * 1000);
       // 安全防護：收件人必須是系統裡真實存在的會員信箱才允許發送，
       // 避免這個端點被拿去對任意信箱發送任意內容、濫用成垃圾郵件轉發站。
       const memCheck = await sbFetch(`/pos_members?email=eq.${encodeURIComponent(to)}&select=id&limit=1`);
@@ -273,6 +319,11 @@ export default async function handler(req, res) {
         return;
       }
       const genericSuccess = () => res.status(200).json({ success: true });
+      // 次數限制(對外一律回成功，不洩漏是否被限制/帳號是否存在)：同一IP每小時8次、同一信箱每小時3次
+      const fpEmail = String(email).trim().toLowerCase();
+      if (await rlLocked("fp:ip:" + clientIp, 8) || await rlLocked("fp:em:" + fpEmail, 3)) { genericSuccess(); return; }
+      await rlFail("fp:ip:" + clientIp, 60 * 60 * 1000);
+      await rlFail("fp:em:" + fpEmail, 60 * 60 * 1000);
 
       if (!RESEND_API_KEY) {
         // 內部設定問題不該讓使用者知道帳號存不存在，但也不能假裝成功卻什麼都沒發生，
@@ -419,11 +470,24 @@ export default async function handler(req, res) {
         res.status(400).json({ error: "請輸入帳號密碼" });
         return;
       }
+      // 舊版登入格式(沒帶v:2)會繞過兩步驟驗證，已停用：快取了舊頁面的人重新整理頁面就會用新版流程
+      if (!(req.body && req.body.v === 2)) {
+        res.status(200).json({ success: false, error: "系統已更新，請重新整理頁面(Ctrl+F5 或關掉分頁重開)後再登入" });
+        return;
+      }
+      // 帳密猜測防護：同一帳號、同一IP各自限制(視窗15分鐘)
+      const lkEmail = "login:em:" + String(email).trim().toLowerCase();
+      const lkIp = "login:ip:" + clientIp;
+      if (await rlLocked(lkEmail, 10) || await rlLocked(lkIp, 40)) {
+        res.status(429).json({ success: false, error: "嘗試次數過多，請15分鐘後再試" });
+        return;
+      }
       const userRes = await sbFetch(`/pos_users?email=eq.${encodeURIComponent(email)}&select=*`);
       const users = await userRes.json();
       const u = Array.isArray(users) ? users[0] : null;
 
       if (!u || !u.active) {
+        await rlFail(lkEmail); await rlFail(lkIp);
         res.status(200).json({ success: false, error: "帳號或密碼錯誤" });
         return;
       }
@@ -445,11 +509,13 @@ export default async function handler(req, res) {
       }
 
       if (!passOk) {
+        await rlFail(lkEmail); await rlFail(lkIp);
         res.status(200).json({ success: false, error: "帳號或密碼錯誤" });
         return;
       }
+      await rlClear(lkEmail); // 密碼正確：清掉這個帳號的失敗計數(之後的驗證碼錯誤另外計)
 
-      if (req.body && req.body.v === 2) {
+      {
         // 新版登入：有開兩步驟驗證的帳號，這裡不回傳員工資料與憑證，只給一張5分鐘的驗證券，
         // 要再用驗證碼呼叫verify-totp才會拿到憑證。驗證秘鑰從此不會傳到瀏覽器。
         if (u.totp_enabled && u.totp_secret) {
@@ -459,9 +525,6 @@ export default async function handler(req, res) {
         res.status(200).json({ success: true, user: toSafeUser(u), session: signPayload({ p: "session", uid: u.id, exp: Date.now() + SESSION_TTL_MS }), dbToken: mintDbToken(u) });
         return;
       }
-      // 舊版前端(還沒更新的快取頁面)：維持原本的回傳格式，只是額外附上憑證
-      const { pw_hash, invite_token_hash, ...safeUser } = u;
-      res.status(200).json({ success: true, user: safeUser, session: signPayload({ p: "session", uid: u.id, exp: Date.now() + SESSION_TTL_MS }), dbToken: mintDbToken(u) });
     } catch (e) {
       console.error("login error:", e);
       res.status(500).json({ error: "登入時發生錯誤，請稍後再試" });
@@ -484,22 +547,21 @@ export default async function handler(req, res) {
     if (requireAdmin && me.role !== "admin") { res.status(403).json({ error: "只有系統管理員可以執行這個操作" }); return null; }
     return me;
   }
-  const clientIp = String((req.headers && (req.headers["x-forwarded-for"] || "")) || "").split(",")[0].trim() || "unknown";
-
   // 兩步驟驗證：用登入時拿到的驗證券＋手機上的6位數驗證碼，換取登入憑證
   if (action === "verify-totp") {
     try {
       const { ticket, code } = req.body || {};
       const t = verifyPayload(ticket, "totp");
       if (!t) { res.status(200).json({ success: false, error: "驗證已逾時，請重新登入" }); return; }
-      if (throttled("totp:" + t.uid)) { res.status(429).json({ success: false, error: "嘗試次數過多，請稍後再試" }); return; }
+      if (await rlLocked("totp:" + t.uid, 6)) { res.status(429).json({ success: false, error: "嘗試次數過多，請稍後再試" }); return; }
       const u = await getUserById(t.uid);
       if (!u || !u.active || !u.totp_secret) { res.status(200).json({ success: false, error: "驗證失敗，請重新登入" }); return; }
       if (!verifyTotpServer(u.totp_secret, String(code || ""))) {
-        noteFail("totp:" + t.uid);
+        await rlFail("totp:" + t.uid);
         res.status(200).json({ success: false, error: "驗證碼錯誤，請重試" });
         return;
       }
+      await rlClear("totp:" + t.uid);
       res.status(200).json({ success: true, user: toSafeUser(u), session: signPayload({ p: "session", uid: u.id, exp: Date.now() + SESSION_TTL_MS }), dbToken: mintDbToken(u) });
     } catch (e) { console.error("verify-totp error:", e); res.status(500).json({ error: "驗證時發生錯誤" }); }
     return;
@@ -617,8 +679,11 @@ export default async function handler(req, res) {
     try {
       const { userId, storeId, pin } = req.body || {};
       if (!/^\d{6}$/.test(String(pin || ""))) { res.status(200).json({ success: false, error: "PIN格式錯誤" }); return; }
-      const rl = "pin:" + clientIp + ":" + (userId || storeId || "");
-      if (throttled(rl, 10)) { res.status(429).json({ success: false, error: "嘗試次數過多，請稍後再試" }); return; }
+      // 6位數PIN很容易被猜，所以同一人(或同一家店)、同一IP各自限制，且計數存資料庫(換伺服器實例也擋得住)
+      const rlSubj = "pin:" + (userId ? "u:" + userId : "s:" + (storeId || ""));
+      const rlIp = "pinip:" + clientIp;
+      const rlMax = userId ? 8 : 30; // 店內打卡(pin-check)是整家店共用，額度放寬
+      if (await rlLocked(rlSubj, rlMax) || await rlLocked(rlIp, 60)) { res.status(429).json({ success: false, error: "嘗試次數過多，請稍後再試" }); return; }
       let candidates = [];
       if (action === "pin-login") {
         const u = userId ? await getUserById(userId) : null;
@@ -636,7 +701,8 @@ export default async function handler(req, res) {
         const m = pinMatches(u.pin, String(pin), u.id);
         if (m.ok) { matched = u; upgrade = !!m.upgrade; break; }
       }
-      if (!matched) { noteFail(rl); res.status(200).json({ success: false, error: "PIN錯誤" }); return; }
+      if (!matched) { await rlFail(rlSubj); await rlFail(rlIp); res.status(200).json({ success: false, error: "PIN錯誤" }); return; }
+      if (userId) await rlClear(rlSubj);
       if (upgrade) {
         sbFetch(`/pos_users?id=eq.${encodeURIComponent(matched.id)}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ pin: hashPinLegacy(String(pin), matched.id) }) }).catch(() => {});
       }
