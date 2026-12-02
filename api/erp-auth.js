@@ -36,6 +36,9 @@ const INVITE_EXPIRE_HOURS = 72;
 // 憑證裡只放員工id/角色/到期時間，伺服器每次都會用資料庫裡的最新狀態再確認(帳號是否仍啟用、
 // 是否仍是管理員)，所以被停用或降權的帳號，舊憑證馬上就失效。
 const SESSION_TTL_MS = 12 * 3600 * 1000;
+// 門市POS用PIN登入的憑證有效期：20小時(早上開店登入，可撐到當天午夜；前端在午夜12點跨日會自動登出)。
+// 後台帳號密碼登入維持12小時。
+const POS_SESSION_TTL_MS = 20 * 3600 * 1000;
 const TICKET_TTL_MS = 5 * 60 * 1000;
 function signingKey() {
   return crypto.createHash("sha256").update("erp-session|" + (process.env.SUPABASE_SERVICE_ROLE_KEY || "")).digest();
@@ -62,13 +65,13 @@ function verifyPayload(token, purpose) {
 // 資料庫的存取政策(RLS)之後會依這個宣告放行，取代過去「拿公開金鑰就能讀寫全部」的作法。
 // 需要在Vercel設定環境變數SUPABASE_JWT_SECRET(Supabase → Project Settings → API → JWT Secret)；
 // 沒設定時不簽發(回傳undefined)，前端會維持原本的作法，不會壞掉。
-function mintDbToken(u) {
+function mintDbToken(u, ttlMs = SESSION_TTL_MS) {
   const secret = process.env.SUPABASE_JWT_SECRET;
   if (!secret || !u) return undefined;
   const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
   const now = Math.floor(Date.now() / 1000);
   const head = b64({ alg: "HS256", typ: "JWT" });
-  const body = b64({ aud: "authenticated", role: "authenticated", iss: "supabase", sub: String(u.id), iat: now, exp: now + Math.floor(SESSION_TTL_MS / 1000), erp_role: u.role || "staff", erp_uid: String(u.id) });
+  const body = b64({ aud: "authenticated", role: "authenticated", iss: "supabase", sub: String(u.id), iat: now, exp: now + Math.floor(ttlMs / 1000), erp_role: u.role || "staff", erp_uid: String(u.id) });
   const sig = crypto.createHmac("sha256", secret).update(head + "." + body).digest("base64url");
   return head + "." + body + "." + sig;
 }
@@ -709,7 +712,7 @@ export default async function handler(req, res) {
       res.status(200).json({
         success: true,
         user: { id: matched.id, name: matched.name, role: matched.role, store_id: matched.store_id },
-        ...(action === "pin-login" ? { session: signPayload({ p: "session", uid: matched.id, exp: Date.now() + SESSION_TTL_MS }), dbToken: mintDbToken(matched) } : {}),
+        ...(action === "pin-login" ? { session: signPayload({ p: "session", uid: matched.id, exp: Date.now() + POS_SESSION_TTL_MS }), dbToken: mintDbToken(matched, POS_SESSION_TTL_MS) } : {}),
       });
     } catch (e) { console.error("pin error:", e); res.status(500).json({ error: "PIN驗證時發生錯誤" }); }
     return;
