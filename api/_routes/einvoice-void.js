@@ -6,6 +6,7 @@
 // 這兩條規則綠界自己的API會擋，這裡不重複判斷，只忠實回傳綠界的錯誤訊息。
 
 import crypto from "crypto";
+import { loadEinvoiceCreds } from "../_einvoiceConfig.js";
 
 const SUPABASE_URL = "https://vsqdzntwavegnwctzzgx.supabase.co";
 // 伺服器端一律優先使用service role金鑰(不受資料庫公開存取限制影響)；沒設定時才退回公開金鑰，維持相容。
@@ -39,10 +40,7 @@ export default async function handler(req, res) {
   if (req.method === "OPTIONS") { res.status(200).end(); return; }
   if (req.method !== "POST") { res.status(405).json({ error: "Method not allowed" }); return; }
 
-  const MERCHANT_ID = process.env.ECPAY_EINVOICE_MERCHANT_ID;
-  const HASH_KEY = process.env.ECPAY_EINVOICE_HASHKEY;
-  const HASH_IV = process.env.ECPAY_EINVOICE_HASHIV;
-  const ENV = process.env.ECPAY_EINVOICE_ENV || "stage";
+  const { MERCHANT_ID, HASH_KEY, HASH_IV, ENV } = await loadEinvoiceCreds(); // 後台設定優先，沒填退回環境變數
 
   if (!MERCHANT_ID || !HASH_KEY || !HASH_IV) {
     res.status(500).json({ error: "尚未設定綠界電子發票的環境變數，請先到Vercel環境變數設定" });
