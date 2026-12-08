@@ -676,6 +676,7 @@ const orderStatusLabel = {
   shipped: { text: "已出貨", color: "#2980b9" },
   delivered: { text: "已送達", color: "#27ae60" },
   cancelled: { text: "已取消", color: "#999" },
+  "已取消": { text: "已取消（逾時未付款）", color: "#999" },
   return: { text: "退貨", color: "#c0392b" },
 };
 

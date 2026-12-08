@@ -162,6 +162,10 @@ export default async function handler(req, res) {
           },
           body: JSON.stringify({
             type: "sale",
+            // 如果這筆待付款訂單剛好已被「逾時未付款自動取消」標記，但顧客其實付款成功了，
+            // 要把取消標記清掉，訂單才會正常出貨(庫存、優惠券、發票都在下面照常處理)
+            order_status: null,
+            payment_status: null,
             note: `ECPay付款成功，交易序號:${data.TradeNo || ""}`,
           }),
         }
