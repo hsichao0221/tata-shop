@@ -946,6 +946,12 @@ function ReturnSection({ order, member }) {
   const methods = cfg.methods || [];
   const reasons = cfg.reasons || [];
   const refundMethods = cfg.refundMethods || [];
+  const blockedPrefixes = (cfg.nonReturnable || []).map((s) => String(s).trim().toUpperCase()).filter(Boolean);
+  const isBlocked = (it) => !!it.sku && blockedPrefixes.some((p) => String(it.sku).toUpperCase().startsWith(p));
+  const allBlocked = items.length > 0 && items.every(isBlocked);
+  const feeLines = [];
+  if (Number(cfg.shipFee) > 0) feeLines.push(`退貨運費 NT$${Number(cfg.shipFee)}（從退款扣除）`);
+  if (Number(cfg.feeRate) > 0) feeLines.push(`退貨手續費 ${Number(cfg.feeRate)}%（依驗貨成功商品金額計算，從退款扣除）`);
 
   if (expired) {
     return <div style={{ marginTop: 16, paddingTop: 14, borderTop: "1px solid #eee", fontSize: 12, color: "#999" }}>已超過退貨期限（{fmtD(deadline)}），無法申請退貨。</div>;
@@ -953,7 +959,7 @@ function ReturnSection({ order, member }) {
 
   async function submit() {
     setError("");
-    const picked = items.map((it, i) => ({ ...it, _i: i, qtyPicked: Number(qty[i]) || 0 })).filter((x) => x.qtyPicked > 0);
+    const picked = items.map((it, i) => ({ ...it, _i: i, qtyPicked: isBlocked(it) ? 0 : Number(qty[i]) || 0 })).filter((x) => x.qtyPicked > 0);
     if (picked.length === 0) return setError("請選擇要退貨的商品與數量");
     if (!reason) return setError("請選擇退貨原因");
     if (reason === "其他原因" && !note.trim()) return setError("請簡單說明退貨原因");
@@ -985,7 +991,8 @@ function ReturnSection({ order, member }) {
         body: JSON.stringify(body),
       });
       if (!res.ok) {
-        setError(res.status === 409 ? "這筆訂單已經有退貨申請了" : "送出失敗，請稍後再試");
+        const msg = await res.text().catch(() => "");
+        setError(res.status === 409 ? "這筆訂單已經有退貨申請了" : msg.includes("item_not_returnable") ? "部分商品不可退貨，請重新整理後再試" : "送出失敗，請稍後再試");
         setSending(false);
         return;
       }
@@ -1000,7 +1007,9 @@ function ReturnSection({ order, member }) {
   const sel = { ...inputStyle, padding: "8px 10px", fontSize: 13 };
   return (
     <div style={{ marginTop: 16, paddingTop: 14, borderTop: "1px solid #eee" }}>
-      {!showForm ? (
+      {allBlocked ? (
+        <div style={{ fontSize: 12, color: "#999" }}>此訂單的商品不接受退貨。</div>
+      ) : !showForm ? (
         <>
           <button onClick={() => setShowForm(true)} style={{ background: "none", border: "1px solid #222", borderRadius: 6, padding: "8px 16px", color: "#222", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>申請退貨</button>
           <span style={{ marginLeft: 10, fontSize: 11, color: "#999" }}>退貨期限：{fmtD(deadline)}</span>
@@ -1012,11 +1021,12 @@ function ReturnSection({ order, member }) {
           {items.map((it, i) => (
             <div key={i} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 8 }}>
               <span style={{ minWidth: 0, color: "#333" }}>{it.name}{it.variant ? `（${it.variant}）` : ""}　NT${it.price || 0}　共 {it.qty} 件</span>
-              <select value={qty[i] || 0} onChange={(e) => setQty((q) => ({ ...q, [i]: Number(e.target.value) }))} style={{ ...sel, width: 80, flexShrink: 0 }}>
+              {isBlocked(it) ? <span style={{ color: "#c0392b", flexShrink: 0 }}>不可退貨</span> : <select value={qty[i] || 0} onChange={(e) => setQty((q) => ({ ...q, [i]: Number(e.target.value) }))} style={{ ...sel, width: 80, flexShrink: 0 }}>
                 {Array.from({ length: (Number(it.qty) || 0) + 1 }, (_, n) => <option key={n} value={n}>{n === 0 ? "不退" : n}</option>)}
-              </select>
+              </select>}
             </div>
           ))}
+          {feeLines.length > 0 && <div style={{ background: "#f7f7f7", borderRadius: 6, padding: "8px 10px", marginBottom: 10 }}>{feeLines.map((l) => <div key={l}>{l}</div>)}</div>}
           <div style={{ marginTop: 10, marginBottom: 4 }}>退貨原因</div>
           <select value={reason} onChange={(e) => setReason(e.target.value)} style={sel}>
             <option value="">請選擇</option>
