@@ -930,7 +930,8 @@ function ReturnSection({ order, member }) {
         {req.refund_status === "refunded" && req.refund_amount != null && <div style={{ marginTop: 6, color: "#27ae60", fontWeight: 700 }}>實際退款金額：NT${req.refund_amount}</div>}
         {req.status === "cancelled" && <div style={{ marginTop: 6, color: "#c0392b" }}>此退貨申請已取消{req.customer_note ? `：${req.customer_note}` : ""}</div>}
         {req.status === "submitted" && <div style={{ marginTop: 6, color: "#999" }}>店家確認後，請依指示把商品寄回。</div>}
-        {req.status === "confirmed" && req.return_status === "pending" && <div style={{ marginTop: 6, color: "#999" }}>請將商品寄回，並在下方「訂單問題」留言告知貨運單號。</div>}
+        {req.tracking_no && <div style={{ marginTop: 6 }}>退貨貨運單號：<b style={{ color: "#222" }}>{req.tracking_no}</b></div>}
+        {req.status === "confirmed" && req.return_status === "pending" && <div style={{ marginTop: 6, color: "#999" }}>請將商品寄回，並在下方「訂單問題」留言告知貨運單號，店家會為您登錄。</div>}
       </div>
     );
   }
