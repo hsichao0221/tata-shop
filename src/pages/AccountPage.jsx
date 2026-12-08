@@ -951,8 +951,15 @@ function ReturnSection({ order, member }) {
   const isBlocked = (it) => !!it.sku && blockedPrefixes.some((p) => String(it.sku).toUpperCase().startsWith(p));
   const allBlocked = items.length > 0 && items.every(isBlocked);
   const feeLines = [];
-  if (Number(cfg.shipFee) > 0) feeLines.push(`退貨運費 NT$${Number(cfg.shipFee)}（從退款扣除）`);
-  if (Number(cfg.feeRate) > 0) feeLines.push(`退貨手續費 ${Number(cfg.feeRate)}%（依驗貨成功商品金額計算，從退款扣除）`);
+  const coolEnd = new Date(order.delivered_at); coolEnd.setDate(coolEnd.getDate() + 7); coolEnd.setHours(23, 59, 59, 0);
+  const inCooling = Date.now() <= coolEnd.getTime();
+  if (Number(cfg.shipFee) > 0 || Number(cfg.feeRate) > 0) {
+    if (inCooling) feeLines.push(`收到商品 7 日內（至 ${coolEnd.getFullYear()}/${coolEnd.getMonth() + 1}/${coolEnd.getDate()}）申請退貨免收運費與手續費`);
+    else {
+      if (Number(cfg.shipFee) > 0) feeLines.push(`退貨運費 NT$${Number(cfg.shipFee)}（從退款扣除）`);
+      if (Number(cfg.feeRate) > 0) feeLines.push(`退貨手續費 ${Number(cfg.feeRate)}%（依驗貨成功商品金額計算，從退款扣除）`);
+    }
+  }
 
   if (expired) {
     return <div style={{ marginTop: 16, paddingTop: 14, borderTop: "1px solid #eee", fontSize: 12, color: "#999" }}>已超過退貨期限（{fmtD(deadline)}），無法申請退貨。</div>;
