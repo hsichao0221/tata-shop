@@ -801,6 +801,7 @@ function OrdersTab({ orders, loading, highlightOrderId, unreadReplyOrderIds = []
                     <div><span style={{ color: "#999" }}>送貨地址：</span>{o.ship_address || "－"}</div>
                   </div>
 
+                  <ReturnSection order={o} member={member} />
                   <OrderMessageThread orderId={o.id} memberId={member?.id} memberName={member?.name} />
                 </div>
               )}
@@ -856,6 +857,190 @@ function NotificationsTab({ notifications, setNotifications, onGoToOrder }) {
           {n.order_id && <div style={{ fontSize: 11, color: "#999", marginTop: 6 }}>點擊查看訂單並回覆 →</div>}
         </div>
       ))}
+    </div>
+  );
+}
+
+// 顧客自助退貨：店家在ERP「訊息中心 → 退貨申請 → 退貨設定」開啟功能、設定天數與原因後，
+// 這裡才會對「已送達、還在期限內」的訂單顯示「申請退貨」。申請送出後，客人可在這裡看到
+// 退貨單狀態、退貨進度、驗貨結果與退款狀態；實際的確認、驗貨、退款都由店家在ERP處理。
+const RET_STATUS = { submitted: "待店家確認", confirmed: "店家已確認", completed: "已完成", cancelled: "已取消" };
+const RET_SHIP = { pending: "待寄回", in_transit: "退貨中", received: "店家已收到退貨" };
+const RET_REFUND = { unrefunded: "未退款", refunded: "已退款" };
+
+function returnDeadline(order, days) {
+  if (!order.delivered_at || !days) return null;
+  const d = new Date(order.delivered_at);
+  d.setDate(d.getDate() + Number(days));
+  d.setHours(23, 59, 59, 0);
+  return d;
+}
+
+function ReturnSection({ order, member }) {
+  const [cfg, setCfg] = useState(null);
+  const [req, setReq] = useState(undefined); // undefined=讀取中, null=沒有申請
+  const [showForm, setShowForm] = useState(false);
+  const [qty, setQty] = useState({});
+  const [reason, setReason] = useState("");
+  const [note, setNote] = useState("");
+  const [method, setMethod] = useState("");
+  const [address, setAddress] = useState("");
+  const [refundMethod, setRefundMethod] = useState("");
+  const [refundAccount, setRefundAccount] = useState("");
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState("");
+  const hdr = { apikey: SUPABASE_ANON_KEY, Authorization: "Bearer " + SUPABASE_ANON_KEY };
+
+  useEffect(() => {
+    fetch(`${SUPABASE_URL}/rest/v1/erp_settings?key=eq.shop_return_settings&select=value`, { headers: hdr })
+      .then((r) => (r.ok ? r.json() : []))
+      .then((d) => setCfg(Array.isArray(d) && d[0]?.value ? d[0].value : { enabled: false }))
+      .catch(() => setCfg({ enabled: false }));
+    fetch(`${SUPABASE_URL}/rest/v1/pos_return_requests?order_id=eq.${encodeURIComponent(order.id)}&status=neq.cancelled&select=*&order=created_at.desc&limit=1`, { headers: hdr })
+      .then((r) => (r.ok ? r.json() : []))
+      .then(async (d) => {
+        if (Array.isArray(d) && d[0]) return setReq(d[0]);
+        // 沒有有效申請時，看有沒有被取消的，讓客人知道取消原因
+        const r2 = await fetch(`${SUPABASE_URL}/rest/v1/pos_return_requests?order_id=eq.${encodeURIComponent(order.id)}&select=*&order=created_at.desc&limit=1`, { headers: hdr }).then((r) => (r.ok ? r.json() : [])).catch(() => []);
+        setReq(Array.isArray(r2) && r2[0] ? r2[0] : null);
+      })
+      .catch(() => setReq(null));
+  }, [order.id]);
+
+  if (cfg === null || req === undefined) return null;
+  if (order.type === "return") return null;
+
+  // 已經有申請：顯示進度
+  if (req) {
+    const items = req.items || [];
+    const insp = req.inspect;
+    return (
+      <div style={{ marginTop: 16, paddingTop: 14, borderTop: "1px solid #eee", fontSize: 12, color: "#666" }}>
+        <div style={{ fontWeight: 700, marginBottom: 8 }}>退貨進度　<span style={{ fontFamily: "monospace", fontWeight: 400, color: "#999" }}>{req.id}</span></div>
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 8 }}>
+          {[["退貨單", RET_STATUS[req.status]], ["退貨", RET_SHIP[req.return_status]], ["退款", RET_REFUND[req.refund_status]]].map(([k, v]) => (
+            <span key={k} style={{ background: "#f0f0f0", borderRadius: 4, padding: "3px 8px" }}>{k}：<b style={{ color: "#222" }}>{v}</b></span>
+          ))}
+        </div>
+        {items.map((it, i) => (
+          <div key={i} style={{ marginBottom: 2 }}>{it.name}{it.variant ? `（${it.variant}）` : ""} × {it.qty}{insp ? `　驗貨成功 ${insp.items?.[i]?.ok_qty ?? 0} 件` : ""}</div>
+        ))}
+        {insp?.note && <div style={{ marginTop: 6 }}>驗貨備註：{insp.note}</div>}
+        {req.refund_status === "refunded" && req.refund_amount != null && <div style={{ marginTop: 6, color: "#27ae60", fontWeight: 700 }}>實際退款金額：NT${req.refund_amount}</div>}
+        {req.status === "cancelled" && <div style={{ marginTop: 6, color: "#c0392b" }}>此退貨申請已取消{req.customer_note ? `：${req.customer_note}` : ""}</div>}
+        {req.status === "submitted" && <div style={{ marginTop: 6, color: "#999" }}>店家確認後，請依指示把商品寄回。</div>}
+        {req.status === "confirmed" && req.return_status === "pending" && <div style={{ marginTop: 6, color: "#999" }}>請將商品寄回，並在下方「訂單問題」留言告知貨運單號。</div>}
+      </div>
+    );
+  }
+
+  // 沒有申請：檢查可不可以申請
+  if (!cfg.enabled) return null;
+  const deadline = returnDeadline(order, cfg.days);
+  if (!deadline) return null; // 還沒送達
+  const expired = Date.now() > deadline.getTime();
+  const fmtD = (d) => `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()} 23:59`;
+  const items = order.items || [];
+  const methods = cfg.methods || [];
+  const reasons = cfg.reasons || [];
+  const refundMethods = cfg.refundMethods || [];
+
+  if (expired) {
+    return <div style={{ marginTop: 16, paddingTop: 14, borderTop: "1px solid #eee", fontSize: 12, color: "#999" }}>已超過退貨期限（{fmtD(deadline)}），無法申請退貨。</div>;
+  }
+
+  async function submit() {
+    setError("");
+    const picked = items.map((it, i) => ({ ...it, _i: i, qtyPicked: Number(qty[i]) || 0 })).filter((x) => x.qtyPicked > 0);
+    if (picked.length === 0) return setError("請選擇要退貨的商品與數量");
+    if (!reason) return setError("請選擇退貨原因");
+    if (reason === "其他原因" && !note.trim()) return setError("請簡單說明退貨原因");
+    if (!method) return setError("請選擇退貨方式");
+    if (!address.trim()) return setError("請填寫退貨人地址");
+    if (!refundMethod) return setError("請選擇退款方式");
+    if (refundMethod.includes("轉帳") && !refundAccount.trim()) return setError("請填寫退款銀行帳號");
+    setSending(true);
+    const body = {
+      id: `RR-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      order_id: order.id,
+      member_id: member?.id,
+      status: "submitted",
+      return_status: "pending",
+      refund_status: "unrefunded",
+      items: picked.map((x) => ({ sku: x.sku || null, name: x.name, variant: x.variant || null, price: x.price || 0, qty: x.qtyPicked })),
+      reason,
+      reason_note: note.trim() || null,
+      return_method: method,
+      return_address: address.trim(),
+      refund_method: refundMethod,
+      refund_account: refundAccount.trim() || null,
+      activity: [{ at: new Date().toISOString(), by: member?.name || "顧客", text: "顧客提出退貨申請" }],
+    };
+    try {
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/pos_return_requests`, {
+        method: "POST",
+        headers: { ...hdr, "Content-Type": "application/json", Prefer: "return=representation" },
+        body: JSON.stringify(body),
+      });
+      if (!res.ok) {
+        setError(res.status === 409 ? "這筆訂單已經有退貨申請了" : "送出失敗，請稍後再試");
+        setSending(false);
+        return;
+      }
+      const saved = await res.json();
+      setReq(saved[0] || body);
+    } catch (e) {
+      setError("送出失敗，請稍後再試");
+    }
+    setSending(false);
+  }
+
+  const sel = { ...inputStyle, padding: "8px 10px", fontSize: 13 };
+  return (
+    <div style={{ marginTop: 16, paddingTop: 14, borderTop: "1px solid #eee" }}>
+      {!showForm ? (
+        <>
+          <button onClick={() => setShowForm(true)} style={{ background: "none", border: "1px solid #222", borderRadius: 6, padding: "8px 16px", color: "#222", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>申請退貨</button>
+          <span style={{ marginLeft: 10, fontSize: 11, color: "#999" }}>退貨期限：{fmtD(deadline)}</span>
+        </>
+      ) : (
+        <div style={{ fontSize: 12, color: "#666" }}>
+          <div style={{ fontWeight: 700, marginBottom: 8 }}>申請退貨（期限：{fmtD(deadline)}）</div>
+          {cfg.notice && <div style={{ background: "#fff8e5", border: "1px solid #f0e0a8", borderRadius: 6, padding: "8px 10px", marginBottom: 10, whiteSpace: "pre-wrap" }}>{cfg.notice}</div>}
+          {items.map((it, i) => (
+            <div key={i} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 8 }}>
+              <span style={{ minWidth: 0, color: "#333" }}>{it.name}{it.variant ? `（${it.variant}）` : ""}　NT${it.price || 0}　共 {it.qty} 件</span>
+              <select value={qty[i] || 0} onChange={(e) => setQty((q) => ({ ...q, [i]: Number(e.target.value) }))} style={{ ...sel, width: 80, flexShrink: 0 }}>
+                {Array.from({ length: (Number(it.qty) || 0) + 1 }, (_, n) => <option key={n} value={n}>{n === 0 ? "不退" : n}</option>)}
+              </select>
+            </div>
+          ))}
+          <div style={{ marginTop: 10, marginBottom: 4 }}>退貨原因</div>
+          <select value={reason} onChange={(e) => setReason(e.target.value)} style={sel}>
+            <option value="">請選擇</option>
+            {reasons.map((r) => <option key={r} value={r}>{r}</option>)}
+          </select>
+          <textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder={reason === "其他原因" ? "請說明退貨原因（必填）" : "補充說明（選填）"} style={{ ...sel, marginTop: 6, fontFamily: "inherit" }} />
+          <div style={{ marginTop: 10, marginBottom: 4 }}>退貨方式</div>
+          <select value={method} onChange={(e) => setMethod(e.target.value)} style={sel}>
+            <option value="">請選擇</option>
+            {methods.map((m) => <option key={m} value={m}>{m}</option>)}
+          </select>
+          <input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="退貨人地址（取件／寄件地址）" style={{ ...sel, marginTop: 6 }} />
+          <div style={{ marginTop: 10, marginBottom: 4 }}>退款方式</div>
+          <select value={refundMethod} onChange={(e) => setRefundMethod(e.target.value)} style={sel}>
+            <option value="">請選擇</option>
+            {refundMethods.map((m) => <option key={m} value={m}>{m}</option>)}
+          </select>
+          {refundMethod.includes("轉帳") && <input value={refundAccount} onChange={(e) => setRefundAccount(e.target.value)} placeholder="退款銀行帳號（銀行代碼＋帳號）" style={{ ...sel, marginTop: 6 }} />}
+          {error && <div style={{ color: "#c0392b", marginTop: 8 }}>{error}</div>}
+          <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
+            <button onClick={submit} disabled={sending} style={{ ...btnPrimary, opacity: sending ? 0.6 : 1 }}>{sending ? "送出中..." : "提交退貨申請"}</button>
+            <button onClick={() => setShowForm(false)} style={btnSecondary}>取消</button>
+          </div>
+          <div style={{ marginTop: 8, fontSize: 11, color: "#999" }}>畫面上的金額不是實際退款金額，實際退款金額以店家驗貨後為準。</div>
+        </div>
+      )}
     </div>
   );
 }
