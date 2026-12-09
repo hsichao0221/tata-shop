@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../AuthContext.jsx";
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "../supabase.js";
+import { supabase } from "../supabaseClient.js";
 
 export default function CouponCenterPage() {
   const { user, member } = useAuth();
@@ -62,9 +63,17 @@ export default function CouponCenterPage() {
     setMessage(null);
     try {
       const mcId = "MC-" + couponId + "-" + member.id;
+      // 領券要帶「客人自己的登入身分」，資料庫會確認領券的會員就是登入者本人
+      const { data: sess } = await supabase.auth.getSession();
+      const accessToken = sess?.session?.access_token;
+      if (!accessToken) {
+        setMessage({ type: "error", text: "請先登入會員後再領取優惠券" });
+        setClaimingId(null);
+        return;
+      }
       const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/claim_coupon_atomic`, {
         method: "POST",
-        headers: { apikey: SUPABASE_ANON_KEY, Authorization: "Bearer " + SUPABASE_ANON_KEY, "Content-Type": "application/json" },
+        headers: { apikey: SUPABASE_ANON_KEY, Authorization: "Bearer " + accessToken, "Content-Type": "application/json" },
         body: JSON.stringify({ p_coupon_id: couponId, p_member_id: member.id, p_mc_id: mcId }),
       });
       const data = await res.json();
