@@ -117,7 +117,7 @@ export async function sendOrderConfirmation(order) {
 
 // 後台「寄測試信」：用範例訂單與編輯中的內容，寄給指定信箱
 export async function sendTestOrderMail(to, ev, eventKey = "order_created") {
-  const mail = await buildOrderMail({ ...SAMPLE_ORDER, tracking_no: eventKey === "shipped" ? "1234567890" : "" }, ev, eventKey);
+  const mail = await buildOrderMail({ ...SAMPLE_ORDER, tracking_no: eventKey === "shipped" ? "1234567890" : "", refund_amount: 2430 }, ev, eventKey);
   return resendSend(to, { ...mail, subject: "【測試】" + mail.subject });
 }
 
