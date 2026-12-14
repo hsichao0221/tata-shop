@@ -17,6 +17,7 @@ export const isEmail = (x) => typeof x === "string" && /^[^@\s]+@[^@\s]+\.[^@\s]
 export const EVENT_META = {
   order_created: { title: "訂單已成立", subject: "訂單成立", template: DEFAULT_ORDER_TEMPLATE },
   order_cancelled: { title: "您的訂單已取消", subject: "訂單已取消", template: "親愛的 {{顧客姓名}}，您的訂單 {{訂單編號}} 已取消。\n如有任何疑問，歡迎與我們聯繫。" },
+  refund_completed: { title: "退款已處理完成", subject: "退款已處理完成", template: "親愛的 {{顧客姓名}}，您的訂單 {{訂單編號}} 退貨退款已處理完成，退款金額 {{退款金額}}。\n實際入帳時間依您的付款方式與銀行作業而定。" },
   shipped: { title: "您的訂單已出貨", subject: "已出貨", template: "親愛的 {{顧客姓名}}，您的訂單 {{訂單編號}} 已出貨！\n物流單號：{{物流單號}}" },
 };
 
@@ -36,6 +37,7 @@ export function fillVars(str, order) {
     .replaceAll("{{物流單號}}", order.tracking_no || "")
     .replaceAll("{{追蹤連結}}", "")
     .replaceAll("{{訂單金額}}", order.total != null ? money(order.total).replace("NT$ ", "NT$") : "")
+    .replaceAll("{{退款金額}}", order.refund_amount != null ? "NT$" + Number(order.refund_amount).toLocaleString("en-US") : "")
     .replaceAll("{{收件人}}", order.recipient_name || order.member_name || "");
 }
 
@@ -128,7 +130,7 @@ export const SAMPLE_ORDER = {
 };
 
 // 後台儲存出貨（或其他事件）後呼叫：依訂單上的 Email 寄信。收件人一律取自資料庫的訂單，不接受前端指定。
-export async function sendOrderEventMail(orderId, eventKey, trackingNo) {
+export async function sendOrderEventMail(orderId, eventKey, trackingNo, refundAmount) {
   if (!EVENT_META[eventKey]) return { sent: false, skipped: "不支援的事件" };
   const ev = await loadOrderCreatedEvent(eventKey);
   if (!ev || ev.enabled !== true || !(ev.channels || []).includes("email")) return { sent: false, skipped: "未開啟" };
@@ -136,6 +138,7 @@ export async function sendOrderEventMail(orderId, eventKey, trackingNo) {
   const order = r.ok ? (await r.json())?.[0] : null;
   if (!order) return { sent: false, skipped: "找不到訂單" };
   if (trackingNo) order.tracking_no = String(trackingNo).slice(0, 60);
+  if (refundAmount != null && Number.isFinite(Number(refundAmount))) order.refund_amount = Number(refundAmount);
   const to = String(order.customer_email || "").trim();
   if (!isEmail(to)) return { sent: false, skipped: "訂單沒有有效的 Email" };
   return resendSend(to, await buildOrderMail(order, ev, eventKey));

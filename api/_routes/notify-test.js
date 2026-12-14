@@ -18,7 +18,7 @@ export default async function handler(req, res) {
   if (EVENT_META[type]) {
     const ev = { subject: String(req.body?.subject || "").slice(0, 80), template: String(req.body?.template || "").slice(0, 2000) };
     if (req.body?.preview) {
-      const mail = await buildOrderMail({ ...SAMPLE_ORDER, tracking_no: "1234567890" }, ev, type);
+      const mail = await buildOrderMail({ ...SAMPLE_ORDER, tracking_no: "1234567890", refund_amount: 2430 }, ev, type);
       res.status(200).json({ success: true, subject: mail.subject, html: mail.html });
       return;
     }

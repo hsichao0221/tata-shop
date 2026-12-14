@@ -12,6 +12,6 @@ export default async function handler(req, res) {
   const orderId = String(req.body?.orderId || "");
   const event = String(req.body?.event || "");
   if (!orderId || !event) { res.status(400).json({ error: "缺少參數" }); return; }
-  const r = await sendOrderEventMail(orderId, event, req.body?.trackingNo);
+  const r = await sendOrderEventMail(orderId, event, req.body?.trackingNo, req.body?.refundAmount);
   res.status(200).json({ success: !!r.sent, skipped: r.skipped || null, error: r.error || null });
 }
