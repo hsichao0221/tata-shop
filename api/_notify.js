@@ -40,34 +40,47 @@ const ERP_URL = "https://fashion-erp-ten.vercel.app";
 
 // 通知信版型（純 inline style，相容 Gmail/Outlook/手機）。
 // opts: { title, level:"error"|"info", intro, rows:[[名稱,內容]], table:{headers:[], rows:[[]]}, actionLabel, actionUrl, footnote }
+// 品牌色：讀 ERP「品牌設定」(erp_settings.brandTheme: primary/accent)，白牌客戶換色後通知信會跟著換；
+// 狀態色固定（紅=需處理、灰=一般），與 ERP 配色規則一致，不隨品牌色變動。
+export async function loadBrandColors() {
+  const d = { primary: "#151820", accent: "#e8a020" };
+  try {
+    const r = await fetch(`${SUPABASE_URL}/rest/v1/erp_settings?key=eq.brandTheme&select=value`, { headers: { apikey: KEY, Authorization: "Bearer " + KEY } });
+    const v = r.ok ? (await r.json())?.[0]?.value : null;
+    const ok = (c) => typeof c === "string" && /^#[0-9a-fA-F]{6}$/.test(c);
+    return { primary: ok(v?.primary) ? v.primary : d.primary, accent: ok(v?.accent) ? v.accent : d.accent };
+  } catch (e) { return d; }
+}
+
 export function renderNotifyHtml(opts) {
+  const brand = opts?.brand || { primary: "#151820", accent: "#e8a020" };
   const { title = "", level = "info", intro = "", rows = [], table = null, actionLabel = "", actionUrl = "", footnote = "" } = opts || {};
-  const badge = level === "error" ? { bg: "#fdecea", fg: "#b42318", text: "需要處理" } : { bg: "#eef2f7", fg: "#475467", text: "通知" };
-  const td = "padding:9px 12px;border-bottom:1px solid #eaecf0;font-size:13px;color:#101828;vertical-align:top;";
+  const badge = level === "error" ? { bg: "#fdeaea", fg: "#e53e3e", text: "需要處理" } : { bg: "#edf2f7", fg: "#718096", text: "通知" };
+  const td = "padding:9px 12px;border-bottom:1px solid #e2e8f0;font-size:13px;color:#1a202c;vertical-align:top;";
   const kv = rows.length
-    ? `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border:1px solid #eaecf0;border-radius:8px;border-collapse:separate;overflow:hidden;margin:16px 0">${rows
-        .map(([k, v]) => `<tr><td style="${td}width:30%;background:#f9fafb;color:#667085;font-weight:600">${esc(k)}</td><td style="${td}">${esc(v)}</td></tr>`)
+    ? `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border:1px solid #e2e8f0;border-radius:8px;border-collapse:separate;overflow:hidden;margin:16px 0">${rows
+        .map(([k, v]) => `<tr><td style="${td}width:30%;background:#f7fafc;color:#718096;font-weight:600">${esc(k)}</td><td style="${td}">${esc(v)}</td></tr>`)
         .join("")}</table>`
     : "";
   const tbl = table && table.rows && table.rows.length
-    ? `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border:1px solid #eaecf0;border-collapse:separate;margin:16px 0"><tr>${table.headers
-        .map((h) => `<th align="left" style="padding:9px 12px;background:#f9fafb;color:#667085;font-size:12px;border-bottom:1px solid #eaecf0">${esc(h)}</th>`)
+    ? `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border:1px solid #e2e8f0;border-collapse:separate;margin:16px 0"><tr>${table.headers
+        .map((h) => `<th align="left" style="padding:9px 12px;background:#f7fafc;color:#718096;font-size:12px;border-bottom:1px solid #e2e8f0">${esc(h)}</th>`)
         .join("")}</tr>${table.rows.map((r) => `<tr>${r.map((c) => `<td style="${td}">${esc(c)}</td>`).join("")}</tr>`).join("")}</table>`
     : "";
   const btn = actionUrl
-    ? `<div style="margin:20px 0 4px"><a href="${esc(actionUrl)}" style="display:inline-block;background:#1f2a44;color:#ffffff;text-decoration:none;font-size:14px;font-weight:700;padding:11px 22px;border-radius:8px">${esc(actionLabel || "前往 ERP")}</a></div>`
+    ? `<div style="margin:20px 0 4px"><a href="${esc(actionUrl)}" style="display:inline-block;background:${brand.accent};color:#ffffff;text-decoration:none;font-size:14px;font-weight:700;padding:11px 22px;border-radius:8px">${esc(actionLabel || "前往 ERP")}</a></div>`
     : "";
-  return `<!doctype html><html><body style="margin:0;padding:0;background:#f2f4f7;font-family:-apple-system,'Segoe UI','Noto Sans TC','PingFang TC','Microsoft JhengHei',sans-serif">
-<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f2f4f7"><tr><td align="center" style="padding:24px 12px">
-<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #eaecf0">
-<tr><td style="background:#1f2a44;padding:16px 24px;color:#ffffff;font-size:16px;font-weight:700;letter-spacing:2px">TATA <span style="font-weight:400;font-size:12px;letter-spacing:1px;color:#c9a77c">ERP 系統通知</span></td></tr>
+  return `<!doctype html><html><body style="margin:0;padding:0;background:#edf2f7;font-family:-apple-system,'Segoe UI','Noto Sans TC','PingFang TC','Microsoft JhengHei',sans-serif">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#edf2f7"><tr><td align="center" style="padding:24px 12px">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #e2e8f0">
+<tr><td style="background:${brand.primary};padding:16px 24px;color:#ffffff;font-size:16px;font-weight:700;letter-spacing:2px"><span style="color:${brand.accent}">TATA</span> <span style="font-weight:400;font-size:12px;letter-spacing:1px;color:#e2e8f0">ERP 系統通知</span></td></tr>
 <tr><td style="padding:24px">
 <span style="display:inline-block;background:${badge.bg};color:${badge.fg};font-size:12px;font-weight:700;padding:3px 10px;border-radius:12px">${badge.text}</span>
-<div style="font-size:18px;font-weight:700;color:#101828;margin:12px 0 6px;line-height:1.4">${esc(title)}</div>
-${intro ? `<div style="font-size:14px;color:#475467;line-height:1.7">${esc(intro)}</div>` : ""}
+<div style="font-size:18px;font-weight:700;color:#1a202c;margin:12px 0 6px;line-height:1.4">${esc(title)}</div>
+${intro ? `<div style="font-size:14px;color:#4a5568;line-height:1.7">${esc(intro)}</div>` : ""}
 ${kv}${tbl}${btn}
 </td></tr>
-<tr><td style="padding:14px 24px;background:#f9fafb;color:#98a2b3;font-size:12px;line-height:1.6;border-top:1px solid #eaecf0">${esc(footnote || "這是系統自動發送的通知信，請勿直接回覆。收件人可在 ERP「帳號管理 → 通知設定」調整。")}</td></tr>
+<tr><td style="padding:14px 24px;background:#f7fafc;color:#718096;font-size:12px;line-height:1.6;border-top:1px solid #e2e8f0">${esc(footnote || "這是系統自動發送的通知信，請勿直接回覆。收件人可在 ERP「帳號管理 → 通知設定」調整。")}</td></tr>
 </table></td></tr></table></body></html>`;
 }
 
@@ -79,7 +92,8 @@ export async function sendNotify(type, subject, content, cfgIn) {
   if (!to.length) return { sent: false, to: [], error: "尚未設定收件人" };
   const apiKey = process.env.RESEND_API_KEY;
   if (!apiKey) return { sent: false, to, error: "尚未設定 RESEND_API_KEY" };
-  const html = Array.isArray(content) ? renderNotifyHtml({ title: subject, intro: content.join("\n") }) : renderNotifyHtml(content);
+  const brand = await loadBrandColors();
+  const html = Array.isArray(content) ? renderNotifyHtml({ title: subject, intro: content.join("\n"), brand }) : renderNotifyHtml({ ...content, brand });
   const text = Array.isArray(content) ? content.join("\n") : [content.title, content.intro, ...(content.rows || []).map(([k, v]) => `${k}：${v}`), content.actionUrl || ""].filter(Boolean).join("\n");
   try {
     const r = await fetch("https://api.resend.com/emails", {
