@@ -145,7 +145,7 @@ export default async function handler(req, res) {
       // 所以同一筆訂單有可能收到不只一次「付款成功」通知——一定要先確認「目前還是pending」
       // 才能扣庫存，避免同一筆訂單被重複扣兩次庫存(這是防重複扣款的關鍵保護)。
       const orderRes = await fetch(
-        `${SUPABASE_URL}/rest/v1/pos_orders?id=eq.${data.MerchantTradeNo}&select=type,items,promo_code,member_id,total,customer_email,customer_phone,member_name`,
+        `${SUPABASE_URL}/rest/v1/pos_orders?id=eq.${data.MerchantTradeNo}&select=type,items,promo_code,member_id,total,customer_email,customer_phone,member_name,invoice_info`,
         { headers: { "apikey": SUPABASE_ANON_KEY, "Authorization": "Bearer " + SUPABASE_ANON_KEY } }
       );
       const orderRows = orderRes.ok ? await orderRes.json() : [];
@@ -223,10 +223,18 @@ export default async function handler(req, res) {
                 return sum === Math.round(order.total) ? lines : [{ name: "線上訂單商品合計", qty: 1, unit: "式", price: Math.round(order.total), amount: Math.round(order.total) }];
               })(),
               totalAmount: order.total,
-              invoiceType: "print",
+              ...(() => {
+                // 依客人結帳時選的發票方式組成開票參數(沒選的舊訂單維持原本：列印)
+                const ii = order.invoice_info || {};
+                if (ii.type === "carrier") return { invoiceType: "carrier", carrierType: "3", carrierNum: ii.carrierNum };
+                if (ii.type === "donate") return { invoiceType: "donation", loveCode: ii.loveCode };
+                if (ii.type === "company") return { invoiceType: "print", buyerIdentifier: ii.taxId, buyerName: ii.companyName };
+                if (ii.type === "email") return { invoiceType: "carrier", carrierType: "1" }; // 綠界會員載具，發票寄Email
+                return { invoiceType: "print" };
+              })(),
               buyerEmail: order.customer_email || "",
               buyerPhone: order.customer_phone || "",
-              buyerName: order.member_name || "",
+              buyerName: (order.invoice_info && order.invoice_info.type === "company") ? order.invoice_info.companyName : (order.member_name || ""),
               productServiceId: process.env.ECPAY_EINVOICE_ONLINE_PRODUCT_SERVICE_ID || "",
             }),
           });

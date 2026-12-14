@@ -59,6 +59,10 @@ export default function CheckoutPage() {
   });
   const [prefilledFromMember, setPrefilledFromMember] = useState(false);
 
+  // 電子發票開立方式：預設寄到Email(綠界會員載具)；也可選手機條碼載具、捐贈、公司統編
+  const [invoice, setInvoice] = useState({ type: "email", carrierNum: "", loveCode: "", taxId: "", companyName: "" });
+  const updInvoice = (k, v) => setInvoice((p) => ({ ...p, [k]: v }));
+
   // 客人在綠界門市地圖選好的門市資訊（只有選超商取貨時才會用到）
   const [cvsStore, setCvsStore] = useState(null);
 
@@ -245,6 +249,14 @@ export default function CheckoutPage() {
     if (selectedMethod.method_type === "cvs" && !cvsStore) {
       return "請選擇取貨門市";
     }
+    if (invoice.type === "email" && !customerInfo.email.trim()) return "電子發票會寄到Email，請填寫Email（或改選其他發票方式）";
+    if (invoice.type === "carrier" && !/^\/[0-9A-Z.+-]{7}$/.test(invoice.carrierNum.trim().toUpperCase())) return "手機條碼格式不正確（斜線開頭共8碼，例：/ABC+123）";
+    if (invoice.type === "donate" && !/^[0-9]{3,7}$/.test(invoice.loveCode.trim())) return "捐贈碼請填3到7位數字";
+    if (invoice.type === "company") {
+      if (!/^[0-9]{8}$/.test(invoice.taxId.trim())) return "統一編號請填8位數字";
+      if (!invoice.companyName.trim()) return "請填寫公司抬頭";
+      if (!customerInfo.email.trim()) return "公司發票需要Email，請填寫Email";
+    }
     return null;
   }
 
@@ -292,6 +304,13 @@ export default function CheckoutPage() {
           cvsStoreId: cvsStore?.storeId,
           cvsStoreName: cvsStore?.storeName,
           cvsStoreAddress: cvsStore?.address,
+          invoiceInfo: {
+            type: invoice.type,
+            carrierNum: invoice.type === "carrier" ? invoice.carrierNum.trim().toUpperCase() : "",
+            loveCode: invoice.type === "donate" ? invoice.loveCode.trim() : "",
+            taxId: invoice.type === "company" ? invoice.taxId.trim() : "",
+            companyName: invoice.type === "company" ? invoice.companyName.trim() : "",
+          },
         }),
       });
 
@@ -491,6 +510,37 @@ export default function CheckoutPage() {
             style={inputStyle}
           />
         </div>
+
+        <h2 style={{ fontSize: 15, fontWeight: 700, marginBottom: 12 }}>電子發票</h2>
+        <div style={{ display: "flex", gap: 8, marginBottom: 12, flexWrap: "wrap" }}>
+          {[["email", "寄到Email"], ["carrier", "手機條碼載具"], ["donate", "捐贈發票"], ["company", "公司統編"]].map(([v, lbl]) => (
+            <button key={v} type="button" onClick={() => updInvoice("type", v)}
+              style={{ padding: "8px 14px", borderRadius: 8, fontSize: 13, cursor: "pointer", border: invoice.type === v ? "1px solid #111" : "1px solid #ddd", background: invoice.type === v ? "#111" : "#fff", color: invoice.type === v ? "#fff" : "#333" }}>
+              {lbl}
+            </button>
+          ))}
+        </div>
+        {invoice.type === "email" && <div style={{ fontSize: 12, color: "#888", marginBottom: 16 }}>電子發票會寄到上方填寫的Email，並存入你的綠界會員載具，不另外寄紙本。</div>}
+        {invoice.type === "carrier" && (
+          <div style={{ marginBottom: 16 }}>
+            <label style={{ display: "block", fontSize: 12, color: "#666", marginBottom: 4 }}>手機條碼（斜線開頭共8碼）</label>
+            <input value={invoice.carrierNum} onChange={(e) => updInvoice("carrierNum", e.target.value)} placeholder="例：/ABC+123" style={inputStyle} />
+          </div>
+        )}
+        {invoice.type === "donate" && (
+          <div style={{ marginBottom: 16 }}>
+            <label style={{ display: "block", fontSize: 12, color: "#666", marginBottom: 4 }}>愛心碼（3到7位數字）</label>
+            <input value={invoice.loveCode} onChange={(e) => updInvoice("loveCode", e.target.value)} placeholder="例：168001" inputMode="numeric" style={inputStyle} />
+          </div>
+        )}
+        {invoice.type === "company" && (
+          <div style={{ marginBottom: 16 }}>
+            <label style={{ display: "block", fontSize: 12, color: "#666", marginBottom: 4 }}>統一編號（8碼）</label>
+            <input value={invoice.taxId} onChange={(e) => updInvoice("taxId", e.target.value)} placeholder="請輸入統一編號" inputMode="numeric" style={{ ...inputStyle, marginBottom: 10 }} />
+            <label style={{ display: "block", fontSize: 12, color: "#666", marginBottom: 4 }}>公司抬頭</label>
+            <input value={invoice.companyName} onChange={(e) => updInvoice("companyName", e.target.value)} placeholder="請輸入公司抬頭" style={inputStyle} />
+          </div>
+        )}
 
         <h2 style={{ fontSize: 15, fontWeight: 700, marginBottom: 12 }}>配送方式</h2>
 

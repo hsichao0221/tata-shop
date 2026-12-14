@@ -57,6 +57,7 @@ export default async function handler(req, res) {
       customerName, customerPhone, customerEmail, memberEmail, memberId,
       shipMethod, shipMethodType, shipAddress,
       cvsStoreId, cvsStoreName, cvsStoreAddress,
+      invoiceInfo,
     } = req.body;
 
     if (!items || !Array.isArray(items) || items.length === 0) {
@@ -102,6 +103,27 @@ export default async function handler(req, res) {
       shipMethodType === "cvs"
         ? `${cvsStoreName || ""}（門市代號:${cvsStoreId || ""}）${cvsStoreAddress || ""}`.trim()
         : (shipAddress || null);
+
+    // 發票資訊後端再驗證一次(前端可被繞過)，不合法的直接退回，避免之後開票被綠界退件
+    const inv = invoiceInfo && typeof invoiceInfo === "object" ? invoiceInfo : { type: "email" };
+    const invType = ["email", "carrier", "donate", "company"].includes(inv.type) ? inv.type : "email";
+    const cleanInvoice = { type: invType };
+    if (invType === "carrier") {
+      const c = String(inv.carrierNum || "").trim().toUpperCase();
+      if (!/^\/[0-9A-Z.+-]{7}$/.test(c)) { res.status(400).json({ error: "手機條碼格式不正確" }); return; }
+      cleanInvoice.carrierNum = c;
+    } else if (invType === "donate") {
+      const l = String(inv.loveCode || "").trim();
+      if (!/^[0-9]{3,7}$/.test(l)) { res.status(400).json({ error: "愛心碼格式不正確" }); return; }
+      cleanInvoice.loveCode = l;
+    } else if (invType === "company") {
+      const t = String(inv.taxId || "").trim(), n = String(inv.companyName || "").trim();
+      if (!/^[0-9]{8}$/.test(t) || !n) { res.status(400).json({ error: "統一編號或公司抬頭不正確" }); return; }
+      cleanInvoice.taxId = t; cleanInvoice.companyName = n.slice(0, 60);
+    }
+    if ((invType === "email" || invType === "company") && !String(customerEmail || memberEmail || "").trim()) {
+      res.status(400).json({ error: "電子發票需要Email" }); return;
+    }
 
     const now = nowInTaipei();
 
@@ -153,6 +175,7 @@ export default async function handler(req, res) {
           ship_address: finalShipAddress,
           recipient_name: customerName || null,
           recipient_phone: customerPhone || null,
+          invoice_info: cleanInvoice,
           note: "ECPay待付款",
           type: "pending", // 待付款狀態，收到ecpay-notify確認付款成功後才會更新成 sale
         }),
