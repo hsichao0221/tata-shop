@@ -215,7 +215,13 @@ export default async function handler(req, res) {
             body: JSON.stringify({
               orderId: data.MerchantTradeNo,
               source: "web",
-              items: (order.items || []).map((i) => ({ name: i.name, qty: i.qty, unit: "件", price: i.price, amount: i.price * i.qty })),
+              // 發票明細合計必須等於客人實付金額(綠界會檢查)：有運費或優惠時商品加總會對不上，
+              // 這時改開一行「線上訂單商品合計」，確保發票金額＝實付金額
+              items: (() => {
+                const lines = (order.items || []).map((i) => ({ name: i.name, qty: i.qty, unit: "件", price: i.price, amount: i.price * i.qty }));
+                const sum = lines.reduce((a, x) => a + x.amount, 0);
+                return sum === Math.round(order.total) ? lines : [{ name: "線上訂單商品合計", qty: 1, unit: "式", price: Math.round(order.total), amount: Math.round(order.total) }];
+              })(),
               totalAmount: order.total,
               invoiceType: "print",
               buyerEmail: order.customer_email || "",
