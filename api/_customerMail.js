@@ -14,11 +14,16 @@ const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<
 const money = (n) => "NT$ " + Number(n || 0).toLocaleString("en-US");
 export const isEmail = (x) => typeof x === "string" && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x.trim());
 
-export async function loadOrderCreatedEvent() {
+export const EVENT_META = {
+  order_created: { title: "訂單已成立", subject: "訂單成立", template: DEFAULT_ORDER_TEMPLATE },
+  shipped: { title: "您的訂單已出貨", subject: "已出貨", template: "親愛的 {{顧客姓名}}，您的訂單 {{訂單編號}} 已出貨！\n物流單號：{{物流單號}}" },
+};
+
+export async function loadOrderCreatedEvent(eventKey = "order_created") {
   try {
     const r = await fetch(`${SUPABASE_URL}/rest/v1/erp_settings?key=eq.notificationEvents&select=value`, { headers: { apikey: KEY, Authorization: "Bearer " + KEY } });
     const v = r.ok ? (await r.json())?.[0]?.value : null;
-    return v?.order_created || null;
+    return v?.[eventKey] || null;
   } catch (e) { return null; }
 }
 
@@ -34,7 +39,7 @@ export function fillVars(str, order) {
 }
 
 // 信件 HTML（純 inline style，相容 Gmail/Outlook/手機）。顏色跟隨 ERP「品牌設定」。
-export function renderOrderMailHtml({ order, intro, brand, brandName = "TATA" }) {
+export function renderOrderMailHtml({ order, intro, brand, brandName = "TATA", title = "訂單已成立" }) {
   const td = "padding:9px 12px;border-bottom:1px solid #e2e8f0;font-size:13px;color:#1a202c;vertical-align:top;";
   const items = Array.isArray(order.items) ? order.items : [];
   const rows = items.map((i) => {
@@ -61,7 +66,7 @@ ${sumRow("商品小計", money(order.subtotal))}${discount > 0 ? sumRow("折扣"
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #e2e8f0">
 <tr><td style="background:${brand.primary};padding:18px 24px;color:${brand.accent};font-size:20px;font-weight:700;letter-spacing:3px">${esc(brandName)}</td></tr>
 <tr><td style="padding:24px">
-<div style="font-size:18px;font-weight:700;color:#1a202c;margin:0 0 10px">訂單已成立</div>
+<div style="font-size:18px;font-weight:700;color:#1a202c;margin:0 0 10px">${esc(title)}</div>
 ${paragraphs}${table}${kv}
 </td></tr>
 <tr><td style="padding:14px 24px;background:#f7fafc;color:#718096;font-size:12px;line-height:1.6;border-top:1px solid #e2e8f0">此信為系統自動發送，請勿直接回覆。訂單編號：${esc(order.id)}</td></tr>
@@ -76,11 +81,12 @@ function plainText(intro, order) {
 }
 
 // 組出信件內容（預覽與寄送共用）。ev 可含 subject / template，缺的用預設。
-export async function buildOrderMail(order, ev) {
+export async function buildOrderMail(order, ev, eventKey = "order_created") {
+  const meta = EVENT_META[eventKey] || EVENT_META.order_created;
   const brand = await loadBrandColors();
-  const intro = fillVars(ev?.template || DEFAULT_ORDER_TEMPLATE, order);
-  const subject = fillVars(ev?.subject || "訂單成立", order) || "訂單成立";
-  return { subject, html: renderOrderMailHtml({ order, intro, brand }), text: plainText(intro, order) };
+  const intro = fillVars(ev?.template || meta.template, order);
+  const subject = fillVars(ev?.subject || meta.subject, order) || meta.subject;
+  return { subject, html: renderOrderMailHtml({ order, intro, brand, title: meta.title }), text: plainText(intro, order) };
 }
 
 async function resendSend(to, mail) {
@@ -107,8 +113,8 @@ export async function sendOrderConfirmation(order) {
 }
 
 // 後台「寄測試信」：用範例訂單與編輯中的內容，寄給指定信箱
-export async function sendTestOrderMail(to, ev) {
-  const mail = await buildOrderMail(SAMPLE_ORDER, ev);
+export async function sendTestOrderMail(to, ev, eventKey = "order_created") {
+  const mail = await buildOrderMail({ ...SAMPLE_ORDER, tracking_no: eventKey === "shipped" ? "1234567890" : "" }, ev, eventKey);
   return resendSend(to, { ...mail, subject: "【測試】" + mail.subject });
 }
 
@@ -119,3 +125,17 @@ export const SAMPLE_ORDER = {
     { name: "棉質圓領上衣", variant: "黑 / L", qty: 2, price: 450 },
   ],
 };
+
+// 後台儲存出貨（或其他事件）後呼叫：依訂單上的 Email 寄信。收件人一律取自資料庫的訂單，不接受前端指定。
+export async function sendOrderEventMail(orderId, eventKey, trackingNo) {
+  if (!EVENT_META[eventKey]) return { sent: false, skipped: "不支援的事件" };
+  const ev = await loadOrderCreatedEvent(eventKey);
+  if (!ev || ev.enabled !== true || !(ev.channels || []).includes("email")) return { sent: false, skipped: "未開啟" };
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/pos_orders?id=eq.${encodeURIComponent(orderId)}&select=id,items,subtotal,discount,total,customer_email,recipient_name,member_name,ship_address,tracking_no`, { headers: { apikey: KEY, Authorization: "Bearer " + KEY } });
+  const order = r.ok ? (await r.json())?.[0] : null;
+  if (!order) return { sent: false, skipped: "找不到訂單" };
+  if (trackingNo) order.tracking_no = String(trackingNo).slice(0, 60);
+  const to = String(order.customer_email || "").trim();
+  if (!isEmail(to)) return { sent: false, skipped: "訂單沒有有效的 Email" };
+  return resendSend(to, await buildOrderMail(order, ev, eventKey));
+}

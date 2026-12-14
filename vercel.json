@@ -17,6 +17,10 @@
       "destination": "/api/router?route=einvoice-retry"
     },
     {
+      "source": "/api/order-mail",
+      "destination": "/api/router?route=order-mail"
+    },
+    {
       "source": "/api/notify-test",
       "destination": "/api/router?route=notify-test"
     },

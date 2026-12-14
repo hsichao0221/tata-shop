@@ -15,16 +15,16 @@ export default async function handler(req, res) {
   if (!(await requireInvoiceAuth(req, res))) return;
   const type = String(req.body?.type || "");
   // 顧客訂單確認信：preview=true 只回傳 HTML 供預覽；否則寄範例訂單的測試信到 to（用編輯中、尚未儲存的標題與內容）
-  if (type === "order_created") {
+  if (type === "order_created" || type === "shipped") {
     const ev = { subject: String(req.body?.subject || "").slice(0, 80), template: String(req.body?.template || "").slice(0, 2000) };
     if (req.body?.preview) {
-      const mail = await buildOrderMail(SAMPLE_ORDER, ev);
+      const mail = await buildOrderMail({ ...SAMPLE_ORDER, tracking_no: "1234567890" }, ev, type);
       res.status(200).json({ success: true, subject: mail.subject, html: mail.html });
       return;
     }
     const to = String(req.body?.to || "").trim();
     if (!isEmail(to)) { res.status(400).json({ success: false, error: "請輸入有效的 Email" }); return; }
-    const r = await sendTestOrderMail(to, ev);
+    const r = await sendTestOrderMail(to, ev, type);
     res.status(200).json(r.sent ? { success: true, to: [to] } : { success: false, error: r.error, to: [to] });
     return;
   }
