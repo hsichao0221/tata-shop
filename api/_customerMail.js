@@ -16,6 +16,7 @@ export const isEmail = (x) => typeof x === "string" && /^[^@\s]+@[^@\s]+\.[^@\s]
 
 export const EVENT_META = {
   order_created: { title: "訂單已成立", subject: "訂單成立", template: DEFAULT_ORDER_TEMPLATE },
+  order_cancelled: { title: "您的訂單已取消", subject: "訂單已取消", template: "親愛的 {{顧客姓名}}，您的訂單 {{訂單編號}} 已取消。\n如有任何疑問，歡迎與我們聯繫。" },
   shipped: { title: "您的訂單已出貨", subject: "已出貨", template: "親愛的 {{顧客姓名}}，您的訂單 {{訂單編號}} 已出貨！\n物流單號：{{物流單號}}" },
 };
 

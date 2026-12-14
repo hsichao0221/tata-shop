@@ -2,7 +2,7 @@
 // body: { session, type }  type 目前支援 invoice_error
 import { requireInvoiceAuth } from "../_authGuard.js";
 import { sendNotify, ERP_URL } from "../_notify.js";
-import { buildOrderMail, sendTestOrderMail, SAMPLE_ORDER, isEmail } from "../_customerMail.js";
+import { EVENT_META, buildOrderMail, sendTestOrderMail, SAMPLE_ORDER, isEmail } from "../_customerMail.js";
 
 const LABELS = { invoice_error: "發票異常" };
 
@@ -15,7 +15,7 @@ export default async function handler(req, res) {
   if (!(await requireInvoiceAuth(req, res))) return;
   const type = String(req.body?.type || "");
   // 顧客訂單確認信：preview=true 只回傳 HTML 供預覽；否則寄範例訂單的測試信到 to（用編輯中、尚未儲存的標題與內容）
-  if (type === "order_created" || type === "shipped") {
+  if (EVENT_META[type]) {
     const ev = { subject: String(req.body?.subject || "").slice(0, 80), template: String(req.body?.template || "").slice(0, 2000) };
     if (req.body?.preview) {
       const mail = await buildOrderMail({ ...SAMPLE_ORDER, tracking_no: "1234567890" }, ev, type);
