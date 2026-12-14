@@ -1,5 +1,6 @@
 import { generateCheckMacValue } from "./_ecpayUtils.js";
 import { internalKey } from "./_authGuard.js";
+import { buildWebIssueBody, markInvoiceError } from "./_webInvoice.js";
 
 const DEFAULT_HASH_KEY = "5294y06JbISpM5x9";
 const DEFAULT_HASH_IV = "v77hoKGq4kWxNNIS";
@@ -212,44 +213,22 @@ export default async function handler(req, res) {
           const invRes = await fetch(`${req.headers.origin || "https://" + req.headers.host}/api/einvoice-issue`, {
             method: "POST",
             headers: { "Content-Type": "application/json", "x-internal-key": internalKey() },
-            body: JSON.stringify({
-              orderId: data.MerchantTradeNo,
-              source: "web",
-              // 發票明細合計必須等於客人實付金額(綠界會檢查)：有運費或優惠時商品加總會對不上，
-              // 這時改開一行「線上訂單商品合計」，確保發票金額＝實付金額
-              items: (() => {
-                const lines = (order.items || []).map((i) => ({ name: i.name, qty: i.qty, unit: "件", price: i.price, amount: i.price * i.qty }));
-                const sum = lines.reduce((a, x) => a + x.amount, 0);
-                return sum === Math.round(order.total) ? lines : [{ name: "線上訂單商品合計", qty: 1, unit: "式", price: Math.round(order.total), amount: Math.round(order.total) }];
-              })(),
-              totalAmount: order.total,
-              ...(() => {
-                // 依客人結帳時選的發票方式組成開票參數(沒選的舊訂單維持原本：列印)
-                const ii = order.invoice_info || {};
-                if (ii.type === "carrier") return { invoiceType: "carrier", carrierType: "3", carrierNum: ii.carrierNum };
-                if (ii.type === "donate") return { invoiceType: "donation", loveCode: ii.loveCode };
-                if (ii.type === "company") return { invoiceType: "carrier", carrierType: "1", buyerIdentifier: ii.taxId, buyerName: ii.companyName }; // 統編發票存綠界載具(Print=0)，電子寄送；官網不會寄紙本
-                if (ii.type === "email") return { invoiceType: "carrier", carrierType: "1" }; // 綠界會員載具，發票寄Email
-                return { invoiceType: "print" };
-              })(),
-              buyerEmail: order.customer_email || "",
-              buyerPhone: order.customer_phone || "",
-              buyerName: (order.invoice_info && order.invoice_info.type === "company") ? order.invoice_info.companyName : (order.member_name || ""),
-              productServiceId: process.env.ECPAY_EINVOICE_ONLINE_PRODUCT_SERVICE_ID || "",
-            }),
+            body: JSON.stringify(buildWebIssueBody(order, data.MerchantTradeNo)),
           });
           const invData = await invRes.json();
           if (invData.success) {
             await fetch(`${SUPABASE_URL}/rest/v1/pos_orders?id=eq.${data.MerchantTradeNo}`, {
               method: "PATCH",
               headers: { "apikey": SUPABASE_ANON_KEY, "Authorization": "Bearer " + SUPABASE_ANON_KEY, "Content-Type": "application/json" },
-              body: JSON.stringify({ invoice_no: invData.invoiceNo, invoice_date: invData.invoiceDate }),
+              body: JSON.stringify({ invoice_no: invData.invoiceNo, invoice_date: invData.invoiceDate, invoice_error: null }),
             });
           } else {
             console.error("官網發票開立失敗:", data.MerchantTradeNo, invData.error);
+            await markInvoiceError(data.MerchantTradeNo, invData.error || "未知錯誤");
           }
         } catch (e) {
           console.error("官網發票開立時發生錯誤:", data.MerchantTradeNo, e);
+          await markInvoiceError(data.MerchantTradeNo, "開票時發生錯誤：" + (e && e.message ? e.message : e));
         }
       }
     } catch (e) {

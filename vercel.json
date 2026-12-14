@@ -13,6 +13,10 @@
       "destination": "/api/router?route=einvoice-allowance-void"
     },
     {
+      "source": "/api/einvoice-retry",
+      "destination": "/api/router?route=einvoice-retry"
+    },
+    {
       "source": "/api/einvoice-print-data",
       "destination": "/api/router?route=einvoice-print-data"
     },
