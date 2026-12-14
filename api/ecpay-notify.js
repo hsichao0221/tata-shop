@@ -1,6 +1,7 @@
 import { generateCheckMacValue } from "./_ecpayUtils.js";
 import { internalKey } from "./_authGuard.js";
-import { buildWebIssueBody, markInvoiceError } from "./_webInvoice.js";
+import { markInvoiceError, issueWebInvoiceWithRetry } from "./_webInvoice.js";
+import { loadNotifyConfig, retryCount, retryDelayMs, sendNotify } from "./_notify.js";
 
 const DEFAULT_HASH_KEY = "5294y06JbISpM5x9";
 const DEFAULT_HASH_IV = "v77hoKGq4kWxNNIS";
@@ -210,21 +211,31 @@ export default async function handler(req, res) {
       // 特意放在付款「成功確認」這一步，不是建立待付款訂單時就開票，避免客人棄單卻已經開了發票要作廢。
       if (isFirstTimeConfirm) {
         try {
-          const invRes = await fetch(`${req.headers.origin || "https://" + req.headers.host}/api/einvoice-issue`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json", "x-internal-key": internalKey() },
-            body: JSON.stringify(buildWebIssueBody(order, data.MerchantTradeNo)),
+          // 失敗時依後台「通知設定」自動重試(預設2次、每次間隔3秒)，最終仍失敗才記錄並寄通知信
+          const ncfg = await loadNotifyConfig();
+          const inv = await issueWebInvoiceWithRetry({
+            base: req.headers.origin || "https://" + req.headers.host,
+            order, orderId: data.MerchantTradeNo, internalKey: internalKey(),
+            retries: retryCount(ncfg), delayMs: retryDelayMs(ncfg),
           });
-          const invData = await invRes.json();
-          if (invData.success) {
+          if (inv.ok) {
             await fetch(`${SUPABASE_URL}/rest/v1/pos_orders?id=eq.${data.MerchantTradeNo}`, {
               method: "PATCH",
               headers: { "apikey": SUPABASE_ANON_KEY, "Authorization": "Bearer " + SUPABASE_ANON_KEY, "Content-Type": "application/json" },
-              body: JSON.stringify({ invoice_no: invData.invoiceNo, invoice_date: invData.invoiceDate, invoice_error: null }),
+              body: JSON.stringify({ invoice_no: inv.invoiceNo, invoice_date: inv.invoiceDate, invoice_error: null }),
             });
           } else {
-            console.error("官網發票開立失敗:", data.MerchantTradeNo, invData.error);
-            await markInvoiceError(data.MerchantTradeNo, invData.error || "未知錯誤");
+            console.error("官網發票開立失敗:", data.MerchantTradeNo, inv.error);
+            await markInvoiceError(data.MerchantTradeNo, inv.error);
+            if (ncfg.invoiceNotifyEnabled !== false) {
+              await sendNotify("invoice_error", `【TATA ERP】官網訂單 ${data.MerchantTradeNo} 發票開立失敗`, [
+                `訂單編號：${data.MerchantTradeNo}`,
+                `金額：${data.TradeAmt || order.total}`,
+                `已自動嘗試 ${inv.attempts} 次仍失敗`,
+                `原因：${inv.error}`,
+                "處理方式：到 ERP「發票管理 → 作廢折讓」頁最上方，按「一鍵補開全部」。",
+              ], ncfg);
+            }
           }
         } catch (e) {
           console.error("官網發票開立時發生錯誤:", data.MerchantTradeNo, e);

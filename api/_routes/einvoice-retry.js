@@ -9,6 +9,7 @@
 // body: { session, mode: "list" | "run", orderIds?: string[] }
 import { requireInvoiceAuth, internalKey } from "../_authGuard.js";
 import { buildWebIssueBody, markInvoiceError } from "../_webInvoice.js";
+import { loadNotifyConfig, sendNotify } from "../_notify.js";
 
 const SUPABASE_URL = "https://vsqdzntwavegnwctzzgx.supabase.co";
 const KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
@@ -80,7 +81,21 @@ export default async function handler(req, res) {
         results.push({ id: o.id, ok: false, error: e.message });
       }
     }
-    res.status(200).json({ success: true, results, issued: results.filter((x) => x.ok).length, failed: results.filter((x) => !x.ok).length });
+    const failedList = results.filter((x) => !x.ok);
+    // 補開後仍有失敗的，彙整成「一封」通知信(不是每筆一封)
+    let notified = false;
+    if (failedList.length) {
+      const ncfg = await loadNotifyConfig();
+      if (ncfg.invoiceNotifyEnabled !== false) {
+        const r = await sendNotify("invoice_error", `【TATA ERP】補開發票後仍有 ${failedList.length} 筆失敗`, [
+          `補開結果：成功 ${results.length - failedList.length} 筆、失敗 ${failedList.length} 筆`,
+          ...failedList.slice(0, 20).map((x) => `${x.id}：${x.error}`),
+          "請到 ERP「發票管理 → 作廢折讓」頁確認，或檢查綠界設定。",
+        ], ncfg);
+        notified = r.sent;
+      }
+    }
+    res.status(200).json({ success: true, results, issued: results.length - failedList.length, failed: failedList.length, notified });
   } catch (e) {
     console.error("einvoice-retry error:", e);
     res.status(500).json({ error: "處理漏開發票時發生錯誤：" + e.message });

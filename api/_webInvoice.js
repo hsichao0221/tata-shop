@@ -27,6 +27,29 @@ export function buildWebIssueBody(order, orderId) {
   };
 }
 
+// 呼叫開票 API，失敗時依設定自動重試（綠界偶爾瞬間連不上，多半重試一次就成功）。
+// 回傳 { ok, invoiceNo, invoiceDate, error, attempts }
+export async function issueWebInvoiceWithRetry({ base, order, orderId, internalKey, retries = 0, delayMs = 3000 }) {
+  let err = "未知錯誤";
+  const max = 1 + Math.max(0, retries);
+  for (let i = 1; i <= max; i++) {
+    try {
+      const r = await fetch(`${base}/api/einvoice-issue`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-internal-key": internalKey },
+        body: JSON.stringify(buildWebIssueBody(order, orderId)),
+      });
+      const d = await r.json();
+      if (d.success) return { ok: true, invoiceNo: d.invoiceNo, invoiceDate: d.invoiceDate, attempts: i };
+      err = d.error || "未知錯誤";
+    } catch (e) {
+      err = "開票時發生錯誤：" + (e && e.message ? e.message : e);
+    }
+    if (i < max) await new Promise((r) => setTimeout(r, delayMs));
+  }
+  return { ok: false, error: err, attempts: max };
+}
+
 // 開票失敗時記錄原因在訂單上(pos_orders.invoice_error)，ERP「發票管理」的「待補開」清單會顯示，
 // 開成功後會清掉。這個欄位不影響任何其他功能。
 const SUPABASE_URL = "https://vsqdzntwavegnwctzzgx.supabase.co";
