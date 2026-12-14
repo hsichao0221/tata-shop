@@ -51,7 +51,7 @@ export default async function handler(req, res) {
   }
 
   try {
-    const { invoiceId, invoiceNo, invoiceDate, items, customerEmail, currentAllowanceAmount } = req.body || {};
+    const { invoiceId, invoiceNo, invoiceDate, items, customerEmail, currentAllowanceAmount, reason } = req.body || {};
     if (!invoiceNo || !invoiceDate) { res.status(400).json({ error: "缺少發票號碼或開立日期" }); return; }
     if (!items || !Array.isArray(items) || items.length === 0) { res.status(400).json({ error: "缺少要折讓的商品明細" }); return; }
 
@@ -64,6 +64,7 @@ export default async function handler(req, res) {
       InvoiceDate: invoiceDate.slice(0, 10),
       AllowanceNotify: customerEmail ? "E" : "N", // 有買受人email才通知，沒有就不通知(門市現場多半沒留email)
       NotifyMail: customerEmail || "",
+      Reason: String(reason || "").trim().slice(0, 50),
       AllowanceAmount: Math.round(allowanceAmount),
       Items: items.map((it, idx) => ({
         ItemSeq: idx + 1,

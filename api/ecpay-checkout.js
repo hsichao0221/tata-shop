@@ -1,3 +1,4 @@
+import { verifyBarcode, verifyLoveCode, verifyTaxId } from "./_einvoiceVerify.js";
 import { generateCheckMacValue } from "./_ecpayUtils.js";
 
 // ECPay 測試環境設定（官方公開測試值，任何開發者都能用來測試串接流程）
@@ -120,6 +121,14 @@ export default async function handler(req, res) {
       const t = String(inv.taxId || "").trim(), n = String(inv.companyName || "").trim();
       if (!/^[0-9]{8}$/.test(t) || !n) { res.status(400).json({ error: "統一編號或公司抬頭不正確" }); return; }
       cleanInvoice.taxId = t; cleanInvoice.companyName = n.slice(0, 60);
+    }
+    // 向綠界/財政部驗證條碼、愛心碼、統編(只在「明確查無」時擋下；財政部維修或查無資料則放行)
+    if (invType === "carrier") { const v = await verifyBarcode(cleanInvoice.carrierNum); if (!v.ok) { res.status(400).json({ error: v.error }); return; } }
+    if (invType === "donate") { const v = await verifyLoveCode(cleanInvoice.loveCode); if (!v.ok) { res.status(400).json({ error: v.error }); return; } }
+    if (invType === "company") {
+      const v = await verifyTaxId(cleanInvoice.taxId);
+      if (!v.ok) { res.status(400).json({ error: v.error }); return; }
+      if (v.companyName) cleanInvoice.companyName = v.companyName; // 抬頭以財政部登記的營業人名稱為準
     }
     if ((invType === "email" || invType === "company") && !String(customerEmail || memberEmail || "").trim()) {
       res.status(400).json({ error: "電子發票需要Email" }); return;

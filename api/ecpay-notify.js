@@ -228,7 +228,7 @@ export default async function handler(req, res) {
                 const ii = order.invoice_info || {};
                 if (ii.type === "carrier") return { invoiceType: "carrier", carrierType: "3", carrierNum: ii.carrierNum };
                 if (ii.type === "donate") return { invoiceType: "donation", loveCode: ii.loveCode };
-                if (ii.type === "company") return { invoiceType: "print", buyerIdentifier: ii.taxId, buyerName: ii.companyName };
+                if (ii.type === "company") return { invoiceType: "carrier", carrierType: "1", buyerIdentifier: ii.taxId, buyerName: ii.companyName }; // 統編發票存綠界載具(Print=0)，電子寄送；官網不會寄紙本
                 if (ii.type === "email") return { invoiceType: "carrier", carrierType: "1" }; // 綠界會員載具，發票寄Email
                 return { invoiceType: "print" };
               })(),

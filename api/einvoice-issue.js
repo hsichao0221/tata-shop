@@ -113,10 +113,11 @@ export default async function handler(req, res) {
     if (invoiceType === "donation") {
       Print = "0"; Donation = "1";
     } else if (buyerIdentifier) {
-      // 統一編號發票：不能捐贈，列印規則依載具而定
+      // 統一編號發票(綠界規定)：不可捐贈；無載具→Print=1；載具1/2→Print=0；載具3→Print 0或1皆可(這裡帶0)
       Donation = "0";
-      if (carrierType === "3") { CarrierTypeFinal = "3"; CarrierNumFinal = carrierNum || ""; Print = "0"; }
-      else { Print = "1"; }
+      if (carrierType === "1" || carrierType === "2" || carrierType === "3") {
+        CarrierTypeFinal = carrierType; CarrierNumFinal = carrierType === "1" ? "" : (carrierNum || ""); Print = "0";
+      } else { Print = "1"; }
     } else if (invoiceType === "carrier" && carrierType) {
       Print = "0"; CarrierTypeFinal = carrierType; CarrierNumFinal = carrierType === "1" ? "" : (carrierNum || "");
     } else {
@@ -125,6 +126,20 @@ export default async function handler(req, res) {
 
     // RelateNumber只需要保證唯一即可，不需要綁死特定品牌名稱(方便未來白牌客戶使用同一套系統時，
     // 不會在交易編號裡出現不屬於他們的品牌字樣)；可透過環境變數客製前綴，沒設定則用通用的ORD
+    // 綠界載具(CarrierType=1)會把發票綁在「買受人的Email/手機」上，不能用後台的預設資料頂替，
+    // 否則客人的發票會進到店家自己的載具，客人收不到
+    if (CarrierTypeFinal === "1" && !buyerEmail && !buyerPhone) {
+      res.status(200).json({ success: false, error: "綠界載具需要客人的Email或手機號碼，請填寫後再開立（或改選其他發票方式）" });
+      return;
+    }
+
+    // 發票明細合計必須等於發票金額(綠界規定)：有整單折扣、運費等造成對不上時，改成單行合計，避免開立失敗
+    let invItems = items;
+    const itemSum = items.reduce((a, it) => a + (it.amount != null ? it.amount : (it.price || 0) * (it.qty || 1)), 0);
+    if (Math.round(itemSum) !== Math.round(totalAmount)) {
+      invItems = [{ name: "商品合計", qty: 1, unit: "式", price: Math.round(totalAmount), amount: Math.round(totalAmount) }];
+    }
+
     const relatePrefix = process.env.ECPAY_EINVOICE_RELATE_PREFIX || "ORD";
     // 綠界RelateNumber上限30字且不可重複：訂單作廢後重開同一張訂單的發票時，沿用舊編號會被綠界退件，
     // 所以每次開立都加上時間尾碼(6碼)；重複呼叫同一張訂單(網路重送)則由下面「已開立過就直接回傳」擋住，不會開兩張。
@@ -164,7 +179,7 @@ export default async function handler(req, res) {
       InvoiceRemark: "",
       InvType: "07", // 一般稅額
       vat: "1", // 商品單價已含稅
-      Items: items.map((it, idx) => ({
+      Items: invItems.map((it, idx) => ({
         ItemSeq: idx + 1,
         ItemName: (it.name || "商品").slice(0, 500),
         ItemCount: it.qty || 1,
@@ -203,7 +218,7 @@ export default async function handler(req, res) {
       buyer_name: buyerName || null,
       buyer_identifier: buyerIdentifier || null,
       buyer_email: buyerEmail || null,
-      items: items,
+      items: invItems,
     };
     if (ecpayJson.TransCode !== 1) {
       const errMsg = "呼叫綠界發票API失敗：" + (ecpayJson.TransMsg || "未知錯誤");
