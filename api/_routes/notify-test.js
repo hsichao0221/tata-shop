@@ -2,6 +2,7 @@
 // body: { session, type }  type 目前支援 invoice_error
 import { requireInvoiceAuth } from "../_authGuard.js";
 import { sendNotify, ERP_URL } from "../_notify.js";
+import { buildOrderMail, sendTestOrderMail, SAMPLE_ORDER, isEmail } from "../_customerMail.js";
 
 const LABELS = { invoice_error: "發票異常" };
 
@@ -13,6 +14,20 @@ export default async function handler(req, res) {
   if (req.method !== "POST") { res.status(405).json({ error: "Method not allowed" }); return; }
   if (!(await requireInvoiceAuth(req, res))) return;
   const type = String(req.body?.type || "");
+  // 顧客訂單確認信：preview=true 只回傳 HTML 供預覽；否則寄範例訂單的測試信到 to（用編輯中、尚未儲存的標題與內容）
+  if (type === "order_created") {
+    const ev = { subject: String(req.body?.subject || "").slice(0, 80), template: String(req.body?.template || "").slice(0, 2000) };
+    if (req.body?.preview) {
+      const mail = await buildOrderMail(SAMPLE_ORDER, ev);
+      res.status(200).json({ success: true, subject: mail.subject, html: mail.html });
+      return;
+    }
+    const to = String(req.body?.to || "").trim();
+    if (!isEmail(to)) { res.status(400).json({ success: false, error: "請輸入有效的 Email" }); return; }
+    const r = await sendTestOrderMail(to, ev);
+    res.status(200).json(r.sent ? { success: true, to: [to] } : { success: false, error: r.error, to: [to] });
+    return;
+  }
   if (!LABELS[type]) { res.status(400).json({ error: "不支援的通知類型" }); return; }
   const r = await sendNotify(type, `【測試】TATA ERP ${LABELS[type]}通知`, {
     title: "這是一封測試通知信",

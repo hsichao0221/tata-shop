@@ -1,6 +1,7 @@
 import { generateCheckMacValue } from "./_ecpayUtils.js";
 import { internalKey } from "./_authGuard.js";
 import { markInvoiceError, issueWebInvoiceWithRetry } from "./_webInvoice.js";
+import { sendOrderConfirmation } from "./_customerMail.js";
 import { loadNotifyConfig, retryCount, retryDelayMs, sendNotify, ERP_URL } from "./_notify.js";
 
 const DEFAULT_HASH_KEY = "5294y06JbISpM5x9";
@@ -147,7 +148,7 @@ export default async function handler(req, res) {
       // 所以同一筆訂單有可能收到不只一次「付款成功」通知——一定要先確認「目前還是pending」
       // 才能扣庫存，避免同一筆訂單被重複扣兩次庫存(這是防重複扣款的關鍵保護)。
       const orderRes = await fetch(
-        `${SUPABASE_URL}/rest/v1/pos_orders?id=eq.${data.MerchantTradeNo}&select=type,items,promo_code,member_id,total,customer_email,customer_phone,member_name,invoice_info`,
+        `${SUPABASE_URL}/rest/v1/pos_orders?id=eq.${data.MerchantTradeNo}&select=type,items,promo_code,member_id,total,subtotal,discount,customer_email,customer_phone,member_name,recipient_name,ship_address,invoice_info`,
         { headers: { "apikey": SUPABASE_ANON_KEY, "Authorization": "Bearer " + SUPABASE_ANON_KEY } }
       );
       const orderRows = orderRes.ok ? await orderRes.json() : [];
@@ -247,6 +248,15 @@ export default async function handler(req, res) {
           console.error("官網發票開立時發生錯誤:", data.MerchantTradeNo, e);
           await markInvoiceError(data.MerchantTradeNo, "開票時發生錯誤：" + (e && e.message ? e.message : e));
         }
+      }
+      // 付款首次確認成功，才寄「訂單確認信」給訂單上的 Email（需在 ERP 訊息中心開啟；預設關閉）。
+      // 寄信失敗只記 log，不影響付款流程；重複通知不會重寄。
+      if (isFirstTimeConfirm) {
+        try {
+          const m = await sendOrderConfirmation({ ...order, id: data.MerchantTradeNo });
+          if (m.sent) console.log("訂單確認信已寄出:", data.MerchantTradeNo);
+          else if (!m.skipped) console.warn("訂單確認信寄送失敗:", data.MerchantTradeNo, m.error);
+        } catch (e) { console.warn("寄訂單確認信時發生錯誤:", e); }
       }
     } catch (e) {
       console.error("更新訂單狀態時發生錯誤:", e);
