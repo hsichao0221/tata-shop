@@ -4,6 +4,7 @@
 
 import crypto from "crypto";
 import { loadEinvoiceCreds } from "../_einvoiceConfig.js";
+import { requireInvoiceAuth } from "../_authGuard.js";
 
 const SUPABASE_URL = "https://vsqdzntwavegnwctzzgx.supabase.co";
 const SUPABASE_ANON_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZzcWR6bnR3YXZlZ253Y3R6emd4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzgyMjEyOTMsImV4cCI6MjA5Mzc5NzI5M30.vkZTXD-XnDH07AYrYTA0k8quTWInwLN_s4oMr70u7nY";
@@ -33,6 +34,8 @@ export default async function handler(req, res) {
   setCors(res);
   if (req.method === "OPTIONS") { res.status(200).end(); return; }
   if (req.method !== "POST") { res.status(405).json({ error: "Method not allowed" }); return; }
+
+  if (!(await requireInvoiceAuth(req, res))) return;
 
   const { MERCHANT_ID, HASH_KEY, HASH_IV, ENV } = await loadEinvoiceCreds();
   if (!MERCHANT_ID || !HASH_KEY || !HASH_IV) { res.status(500).json({ error: "尚未設定綠界電子發票" }); return; }

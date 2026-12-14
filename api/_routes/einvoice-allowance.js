@@ -7,6 +7,7 @@
 
 import crypto from "crypto";
 import { loadEinvoiceCreds } from "../_einvoiceConfig.js";
+import { requireInvoiceAuth } from "../_authGuard.js";
 
 const SUPABASE_URL = "https://vsqdzntwavegnwctzzgx.supabase.co";
 // 伺服器端一律優先使用service role金鑰(不受資料庫公開存取限制影響)；沒設定時才退回公開金鑰，維持相容。
@@ -39,6 +40,8 @@ export default async function handler(req, res) {
   setCors(res);
   if (req.method === "OPTIONS") { res.status(200).end(); return; }
   if (req.method !== "POST") { res.status(405).json({ error: "Method not allowed" }); return; }
+
+  if (!(await requireInvoiceAuth(req, res))) return;
 
   const { MERCHANT_ID, HASH_KEY, HASH_IV, ENV } = await loadEinvoiceCreds(); // 後台設定優先，沒填退回環境變數
 

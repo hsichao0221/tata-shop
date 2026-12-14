@@ -1,4 +1,5 @@
 import { generateCheckMacValue } from "./_ecpayUtils.js";
+import { internalKey } from "./_authGuard.js";
 
 const DEFAULT_HASH_KEY = "5294y06JbISpM5x9";
 const DEFAULT_HASH_IV = "v77hoKGq4kWxNNIS";
@@ -210,7 +211,7 @@ export default async function handler(req, res) {
         try {
           const invRes = await fetch(`${req.headers.origin || "https://" + req.headers.host}/api/einvoice-issue`, {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: { "Content-Type": "application/json", "x-internal-key": internalKey() },
             body: JSON.stringify({
               orderId: data.MerchantTradeNo,
               source: "web",
