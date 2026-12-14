@@ -5,6 +5,7 @@
 import fxRate from "./_routes/fx-rate.js";
 import einvoiceAllowance from "./_routes/einvoice-allowance.js";
 import einvoiceVoid from "./_routes/einvoice-void.js";
+import einvoiceAllowanceVoid from "./_routes/einvoice-allowance-void.js";
 import lineBroadcast from "./_routes/line-broadcast.js";
 import translate from "./_routes/translate.js";
 import domain from "./_routes/domain.js";
@@ -16,6 +17,7 @@ const ROUTES = {
   "fx-rate": fxRate,
   "einvoice-allowance": einvoiceAllowance,
   "einvoice-void": einvoiceVoid,
+  "einvoice-allowance-void": einvoiceAllowanceVoid,
   "line-broadcast": lineBroadcast,
   "translate": translate,
   "domain": domain,

@@ -210,6 +210,7 @@ export default async function handler(req, res) {
     }
 
     const resultData = aesDecrypt(ecpayJson.Data, HASH_KEY, HASH_IV);
+    if (resultData.InvoiceDate) resultData.InvoiceDate = String(resultData.InvoiceDate).replace(/\+/g, " "); // decodeURIComponent不會把+轉成空白
     if (resultData.RtnCode !== 1) {
       const errMsg = resultData.RtnMsg || "發票開立失敗";
       await saveInvoiceRecord({ ...baseRecord, status: "failed", error_message: errMsg });

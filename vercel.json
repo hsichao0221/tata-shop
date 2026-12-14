@@ -9,6 +9,10 @@
       "destination": "/api/router?route=einvoice-allowance"
     },
     {
+      "source": "/api/einvoice-allowance-void",
+      "destination": "/api/router?route=einvoice-allowance-void"
+    },
+    {
       "source": "/api/einvoice-void",
       "destination": "/api/router?route=einvoice-void"
     },

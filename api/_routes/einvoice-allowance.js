@@ -96,16 +96,18 @@ export default async function handler(req, res) {
     if (invoiceId) {
       try {
         const newAllowanceTotal = (currentAllowanceAmount || 0) + allowanceAmount;
-        const invRes = await fetch(`${SUPABASE_URL}/rest/v1/pos_invoices?id=eq.${invoiceId}&select=total_amount`, {
+        const invRes = await fetch(`${SUPABASE_URL}/rest/v1/pos_invoices?id=eq.${invoiceId}&select=total_amount,allowances`, {
           headers: { "apikey": SUPABASE_ANON_KEY, "Authorization": "Bearer " + SUPABASE_ANON_KEY },
         });
         const invRows = invRes.ok ? await invRes.json() : [];
         const totalAmount = invRows?.[0]?.total_amount || 0;
+        // 記下每一張折讓單的號碼與金額，之後才能單獨作廢折讓(綠界規定：有折讓的發票要先作廢全部折讓才能作廢發票)
+        const allowances = [...(invRows?.[0]?.allowances || []), { no: resultData.IA_Allow_No || resultData.AllowanceNo, amount: allowanceAmount, at: new Date().toISOString(), voided: false }];
         const newStatus = newAllowanceTotal >= totalAmount ? "allowanced" : "partial_allowance";
         await fetch(`${SUPABASE_URL}/rest/v1/pos_invoices?id=eq.${invoiceId}`, {
           method: "PATCH",
           headers: { "apikey": SUPABASE_ANON_KEY, "Authorization": "Bearer " + SUPABASE_ANON_KEY, "Content-Type": "application/json" },
-          body: JSON.stringify({ status: newStatus, allowance_amount: newAllowanceTotal, updated_at: new Date().toISOString() }),
+          body: JSON.stringify({ status: newStatus, allowance_amount: newAllowanceTotal, allowances, updated_at: new Date().toISOString() }),
         });
       } catch (e) { console.warn("更新pos_invoices折讓狀態失敗:", e); }
     }
