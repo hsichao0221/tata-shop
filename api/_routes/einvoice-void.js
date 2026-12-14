@@ -8,6 +8,7 @@
 import crypto from "crypto";
 import { loadEinvoiceCreds } from "../_einvoiceConfig.js";
 import { requireInvoiceAuth } from "../_authGuard.js";
+import { checkVoidDeadline } from "../_invoiceDeadline.js";
 
 const SUPABASE_URL = "https://vsqdzntwavegnwctzzgx.supabase.co";
 // 伺服器端一律優先使用service role金鑰(不受資料庫公開存取限制影響)；沒設定時才退回公開金鑰，維持相容。
@@ -43,7 +44,7 @@ export default async function handler(req, res) {
 
   if (!(await requireInvoiceAuth(req, res))) return;
 
-  const { MERCHANT_ID, HASH_KEY, HASH_IV, ENV } = await loadEinvoiceCreds(); // 後台設定優先，沒填退回環境變數
+  const { MERCHANT_ID, HASH_KEY, HASH_IV, ENV, VOID_DEADLINE_DAY } = await loadEinvoiceCreds(); // 後台設定優先，沒填退回環境變數
 
   if (!MERCHANT_ID || !HASH_KEY || !HASH_IV) {
     res.status(500).json({ error: "尚未設定綠界電子發票的環境變數，請先到Vercel環境變數設定" });
@@ -60,6 +61,13 @@ export default async function handler(req, res) {
     }
     if (!reason || !reason.trim()) {
       res.status(400).json({ error: "請填寫作廢原因" });
+      return;
+    }
+
+    // 先檢查作廢期限：超過就不送綠界，直接引導改開折讓
+    const dl = checkVoidDeadline(invoiceDate, VOID_DEADLINE_DAY);
+    if (!dl.ok) {
+      res.status(200).json({ success: false, expired: true, deadline: dl.deadline, error: `這張發票已超過作廢期限（${dl.deadline}），已申報無法作廢，請改開「折讓」。` });
       return;
     }
 
