@@ -134,11 +134,30 @@ export default async function handler(req, res) {
     }
 
     // 發票明細合計必須等於發票金額(綠界規定)：有整單折扣、運費等造成對不上時，改成單行合計，避免開立失敗
-    let invItems = items;
-    const itemSum = items.reduce((a, it) => a + (it.amount != null ? it.amount : (it.price || 0) * (it.qty || 1)), 0);
+    // 稅別：每個品項可帶 taxType("1"應稅預設 / "3"免稅)；沒帶一律視為應稅(舊行為不變)
+    const taxOf = (it) => (String(it.taxType) === "3" ? "3" : "1");
+    const amtOf = (it) => (it.amount != null ? it.amount : (it.price || 0) * (it.qty || 1));
+    let invItems = items.map((it) => ({ ...it, taxType: taxOf(it) }));
+    const itemSum = items.reduce((a, it) => a + amtOf(it), 0);
     if (Math.round(itemSum) !== Math.round(totalAmount)) {
-      invItems = [{ name: "商品合計", qty: 1, unit: "式", price: Math.round(totalAmount), amount: Math.round(totalAmount) }];
+      // 對不上(整單折扣/運費…)：依稅別各併成一行，避免混合稅別時稅額算錯。
+      // 差額(折扣或運費)依應稅/免稅商品金額比例分攤；運費視為應稅，故全部歸應稅。
+      const exemptSum = invItems.filter((x) => x.taxType === "3").reduce((a, it) => a + amtOf(it), 0);
+      const hasExempt = exemptSum > 0;
+      if (!hasExempt) {
+        invItems = [{ name: "商品合計", qty: 1, unit: "式", price: Math.round(totalAmount), amount: Math.round(totalAmount), taxType: "1" }];
+      } else {
+        // 免稅行維持原免稅商品金額(上限不超過總額)，其餘歸應稅，確保兩行加總＝發票金額
+        const ex = Math.min(Math.round(exemptSum), Math.round(totalAmount));
+        const tx = Math.round(totalAmount) - ex;
+        invItems = [];
+        if (tx > 0) invItems.push({ name: "應稅商品合計", qty: 1, unit: "式", price: tx, amount: tx, taxType: "1" });
+        if (ex > 0) invItems.push({ name: "免稅商品合計", qty: 1, unit: "式", price: ex, amount: ex, taxType: "3" });
+      }
     }
+    const nTax = invItems.filter((x) => x.taxType === "1").length;
+    const nExempt = invItems.filter((x) => x.taxType === "3").length;
+    const invTaxType = nExempt === 0 ? "1" : nTax === 0 ? "3" : "9"; // 全應稅1 / 全免稅3 / 混合9
 
     const relatePrefix = process.env.ECPAY_EINVOICE_RELATE_PREFIX || "ORD";
     // 綠界RelateNumber上限30字且不可重複：訂單作廢後重開同一張訂單的發票時，沿用舊編號會被綠界退件，
@@ -174,7 +193,7 @@ export default async function handler(req, res) {
       LoveCode: invoiceType === "donation" ? (loveCode || "") : "",
       CarrierType: CarrierTypeFinal,
       CarrierNum: CarrierNumFinal,
-      TaxType: "1", // 應稅(TATA目前商品皆為應稅商品，未來如有免稅/零稅率商品需另外處理)
+      TaxType: invTaxType, // 1應稅 / 3免稅 / 9混合(每項需帶ItemTaxType)；零稅率、特種稅率暫不支援
       SalesAmount: Math.round(totalAmount),
       InvoiceRemark: "",
       InvType: "07", // 一般稅額
@@ -185,7 +204,7 @@ export default async function handler(req, res) {
         ItemCount: it.qty || 1,
         ItemWord: it.unit || "件",
         ItemPrice: it.price || 0,
-        ItemTaxType: "1",
+        ItemTaxType: it.taxType || "1",
         ItemAmount: it.amount != null ? it.amount : (it.price || 0) * (it.qty || 1),
       })),
     };

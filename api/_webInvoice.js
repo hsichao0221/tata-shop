@@ -4,10 +4,11 @@ export function buildWebIssueBody(order, orderId) {
   const ii = order.invoice_info || {};
   // 發票明細合計必須等於客人實付金額(綠界會檢查)：有運費或優惠時商品加總會對不上，
   // 這時改開一行「線上訂單商品合計」，確保發票金額＝實付金額
-  const lines = (order.items || []).map((i) => ({ name: i.name, qty: i.qty, unit: "件", price: i.price, amount: i.price * i.qty }));
+  const lines = (order.items || []).map((i) => ({ name: i.name, qty: i.qty, unit: "件", price: i.price, amount: i.price * i.qty, taxType: i.taxType === "3" ? "3" : "1" }));
   const sum = lines.reduce((a, x) => a + x.amount, 0);
   const total = Math.round(order.total);
-  const items = sum === total ? lines : [{ name: "線上訂單商品合計", qty: 1, unit: "式", price: total, amount: total }];
+  // 對不上時交給 einvoice-issue 依稅別分組處理(免稅商品不會被併進應稅)
+  const items = lines;
   let kind;
   if (ii.type === "carrier") kind = { invoiceType: "carrier", carrierType: "3", carrierNum: ii.carrierNum };
   else if (ii.type === "donate") kind = { invoiceType: "donation", loveCode: ii.loveCode };
