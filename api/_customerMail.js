@@ -46,7 +46,7 @@ export function renderOrderMailHtml({ order, intro, brand, brandName = "TATA", t
     const name = esc(i.name || "") + (i.variant ? `<div style="font-size:12px;color:#718096;margin-top:2px">${esc(i.variant)}</div>` : "");
     return `<tr><td style="${td}">${name}</td><td align="center" style="${td}white-space:nowrap">${esc(i.qty)}</td><td align="right" style="${td}white-space:nowrap">${money((i.price || 0) * (i.qty || 0))}</td></tr>`;
   }).join("");
-  const sumRow = (k, v, bold) => `<tr><td colspan="2" align="right" style="padding:6px 12px;font-size:13px;color:#718096">${esc(k)}</td><td align="right" style="padding:6px 12px;font-size:13px;color:#1a202c;${bold ? "font-weight:700;font-size:15px" : ""}white-space:nowrap">${esc(v)}</td></tr>`;
+  const sumRow = (k, v, bold) => `<tr><td colspan="2" align="right" style="padding:6px 12px;font-size:13px;color:#718096">${esc(k)}</td><td align="right" style="padding:6px 12px;font-size:13px;color:#1a202c;${bold ? "font-weight:700;font-size:15px;" : ""}white-space:nowrap">${esc(v)}</td></tr>`;
   const discount = Number(order.discount) || 0;
   const ship = Math.max(0, Number(order.total || 0) - Number(order.subtotal || 0) + discount);
   const paragraphs = String(intro || "").split(/\n+/).filter(Boolean).map((l) => `<div style="font-size:14px;color:#2d3748;line-height:1.8">${esc(l)}</div>`).join("");
