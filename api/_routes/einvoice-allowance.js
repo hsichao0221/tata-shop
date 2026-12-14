@@ -68,6 +68,7 @@ export default async function handler(req, res) {
         ItemCount: it.qty || 1,
         ItemWord: it.unit || "件",
         ItemPrice: it.price || 0,
+        ItemTaxType: "1", // 應稅(跟開立時一致)
         ItemAmount: it.amount != null ? it.amount : (it.price || 0) * (it.qty || 1),
       })),
     };

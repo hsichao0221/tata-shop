@@ -68,7 +68,7 @@ export default async function handler(req, res) {
   if (req.method === "OPTIONS") { res.status(200).end(); return; }
   if (req.method !== "POST") { res.status(405).json({ error: "Method not allowed" }); return; }
 
-  const { MERCHANT_ID, HASH_KEY, HASH_IV, ENV } = await loadEinvoiceCreds(); // 後台設定優先，沒填退回環境變數
+  const { MERCHANT_ID, HASH_KEY, HASH_IV, ENV, DEFAULTS } = await loadEinvoiceCreds(); // 後台設定優先，沒填退回環境變數
 
   if (!MERCHANT_ID || !HASH_KEY || !HASH_IV) {
     res.status(500).json({ error: "尚未設定綠界電子發票的環境變數(ECPAY_EINVOICE_MERCHANT_ID / ECPAY_EINVOICE_HASHKEY / ECPAY_EINVOICE_HASHIV)，請先到Vercel環境變數設定" });
@@ -123,16 +123,34 @@ export default async function handler(req, res) {
     // RelateNumber只需要保證唯一即可，不需要綁死特定品牌名稱(方便未來白牌客戶使用同一套系統時，
     // 不會在交易編號裡出現不屬於他們的品牌字樣)；可透過環境變數客製前綴，沒設定則用通用的ORD
     const relatePrefix = process.env.ECPAY_EINVOICE_RELATE_PREFIX || "ORD";
-    const relateNumber = (relatePrefix + (orderId || Date.now()).toString().replace(/[^a-zA-Z0-9]/g, "")).slice(0, 50);
+    // 綠界RelateNumber上限30字且不可重複：訂單作廢後重開同一張訂單的發票時，沿用舊編號會被綠界退件，
+    // 所以每次開立都加上時間尾碼(6碼)；重複呼叫同一張訂單(網路重送)則由下面「已開立過就直接回傳」擋住，不會開兩張。
+    const relateBase = (relatePrefix + (orderId || "").toString().replace(/[^a-zA-Z0-9]/g, "")).slice(0, 22);
+    const relateNumber = relateBase + Date.now().toString(36).slice(-6);
+
+    // 冪等：同一個訂單編號已經有「已開立」的發票就直接回傳(例如收銀端網路逾時後重送)；已作廢/折讓的才允許重開
+    if (orderId) {
+      try {
+        const ex = await fetch(`${SUPABASE_URL}/rest/v1/pos_invoices?order_id=eq.${encodeURIComponent(String(orderId))}&status=in.(issued,partial_allowance,allowanced)&select=invoice_no,invoice_date,random_number&limit=1`, {
+          headers: { "apikey": SUPABASE_ANON_KEY, "Authorization": "Bearer " + SUPABASE_ANON_KEY },
+        });
+        const rows = ex.ok ? await ex.json() : [];
+        if (rows && rows[0] && rows[0].invoice_no) {
+          res.status(200).json({ success: true, invoiceNo: rows[0].invoice_no, invoiceDate: rows[0].invoice_date, randomNumber: rows[0].random_number, duplicate: true });
+          return;
+        }
+      } catch (e) { console.warn("檢查是否已開立失敗，繼續開立:", e); }
+    }
 
     const invoiceData = {
       MerchantID: MERCHANT_ID,
       RelateNumber: relateNumber,
       CustomerIdentifier: buyerIdentifier || "",
-      CustomerName: buyerName || (Print === "1" ? "消費者" : ""),
-      CustomerAddr: buyerAddr || "",
-      CustomerPhone: buyerPhone || "",
-      CustomerEmail: buyerEmail || "",
+      CustomerName: buyerName || DEFAULTS.name || (Print === "1" ? "消費者" : ""),
+      // 綠界規則：列印發票地址必填；Email與手機至少要有一個。買受人沒留資料時用後台設定的預設值
+      CustomerAddr: buyerAddr || (Print === "1" ? (DEFAULTS.addr || "門市現場列印") : ""),
+      CustomerPhone: buyerPhone || (!buyerEmail ? DEFAULTS.phone : ""),
+      CustomerEmail: buyerEmail || (!buyerPhone ? DEFAULTS.email : ""),
       Print,
       Donation,
       LoveCode: invoiceType === "donation" ? (loveCode || "") : "",

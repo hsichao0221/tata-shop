@@ -21,6 +21,13 @@ export async function loadEinvoiceCreds() {
             HASH_KEY: String(c.hashKey).trim(),
             HASH_IV: String(c.hashIV).trim(),
             ENV: c.env === "prod" ? "prod" : "stage",
+            // 買受人沒填資料時的預設值(綠界規定：列印要有地址、Email與手機至少一個)，後台可自行設定
+            DEFAULTS: {
+              email: String(c.defaultEmail || "").trim(),
+              phone: String(c.defaultPhone || "").trim(),
+              addr: String(c.defaultAddr || "").trim(),
+              name: String(c.defaultName || "").trim(),
+            },
             source: "erp_settings",
           };
         }
@@ -34,6 +41,7 @@ export async function loadEinvoiceCreds() {
     HASH_KEY: process.env.ECPAY_EINVOICE_HASHKEY,
     HASH_IV: process.env.ECPAY_EINVOICE_HASHIV,
     ENV: process.env.ECPAY_EINVOICE_ENV || "stage",
+    DEFAULTS: { email: "", phone: "", addr: "", name: "" },
     source: "env",
   };
 }
