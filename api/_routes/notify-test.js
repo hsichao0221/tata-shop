@@ -1,7 +1,7 @@
 // 「寄測試信」：ERP 通知設定頁的按鈕呼叫。依該類型目前「已儲存」的收件人寄一封測試信。
 // body: { session, type }  type 目前支援 invoice_error
 import { requireInvoiceAuth } from "../_authGuard.js";
-import { sendNotify } from "../_notify.js";
+import { sendNotify, ERP_URL } from "../_notify.js";
 
 const LABELS = { invoice_error: "發票異常" };
 
@@ -14,11 +14,13 @@ export default async function handler(req, res) {
   if (!(await requireInvoiceAuth(req, res))) return;
   const type = String(req.body?.type || "");
   if (!LABELS[type]) { res.status(400).json({ error: "不支援的通知類型" }); return; }
-  const r = await sendNotify(type, `【測試】TATA ERP ${LABELS[type]}通知`, [
-    "這是一封測試信。",
-    `類型：${LABELS[type]}`,
-    "收到這封信，代表此類型的通知收件人設定正確。",
-  ]);
+  const r = await sendNotify(type, `【測試】TATA ERP ${LABELS[type]}通知`, {
+    title: "這是一封測試通知信",
+    intro: "收到這封信，代表此類型的通知收件人設定正確。",
+    rows: [["通知類型", LABELS[type]], ["寄送時間", new Date().toLocaleString("zh-TW", { timeZone: "Asia/Taipei", hour12: false })], ["寄件網域", "mail.tata-style.com"]],
+    actionLabel: "前往 ERP",
+    actionUrl: ERP_URL,
+  });
   if (!r.sent) { res.status(200).json({ success: false, error: r.error, to: r.to }); return; }
   res.status(200).json({ success: true, to: r.to });
 }

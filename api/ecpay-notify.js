@@ -1,7 +1,7 @@
 import { generateCheckMacValue } from "./_ecpayUtils.js";
 import { internalKey } from "./_authGuard.js";
 import { markInvoiceError, issueWebInvoiceWithRetry } from "./_webInvoice.js";
-import { loadNotifyConfig, retryCount, retryDelayMs, sendNotify } from "./_notify.js";
+import { loadNotifyConfig, retryCount, retryDelayMs, sendNotify, ERP_URL } from "./_notify.js";
 
 const DEFAULT_HASH_KEY = "5294y06JbISpM5x9";
 const DEFAULT_HASH_IV = "v77hoKGq4kWxNNIS";
@@ -228,13 +228,19 @@ export default async function handler(req, res) {
             console.error("官網發票開立失敗:", data.MerchantTradeNo, inv.error);
             await markInvoiceError(data.MerchantTradeNo, inv.error);
             if (ncfg.invoiceNotifyEnabled !== false) {
-              await sendNotify("invoice_error", `【TATA ERP】官網訂單 ${data.MerchantTradeNo} 發票開立失敗`, [
-                `訂單編號：${data.MerchantTradeNo}`,
-                `金額：${data.TradeAmt || order.total}`,
-                `已自動嘗試 ${inv.attempts} 次仍失敗`,
-                `原因：${inv.error}`,
-                "處理方式：到 ERP「發票管理 → 作廢折讓」頁最上方，按「一鍵補開全部」。",
-              ], ncfg);
+              await sendNotify("invoice_error", `【TATA ERP】官網訂單 ${data.MerchantTradeNo} 發票開立失敗`, {
+                title: "官網訂單發票開立失敗",
+                level: "error",
+                intro: "顧客已付款成功，但系統開立電子發票失敗。請盡快補開，以免超過開立期限。",
+                rows: [
+                  ["訂單編號", data.MerchantTradeNo],
+                  ["訂單金額", "NT$ " + (data.TradeAmt || order.total)],
+                  ["自動嘗試", inv.attempts + " 次，皆失敗"],
+                  ["失敗原因", inv.error],
+                ],
+                actionLabel: "前往補開發票",
+                actionUrl: ERP_URL,
+              }, ncfg);
             }
           }
         } catch (e) {

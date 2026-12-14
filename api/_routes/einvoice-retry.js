@@ -9,7 +9,7 @@
 // body: { session, mode: "list" | "run", orderIds?: string[] }
 import { requireInvoiceAuth, internalKey } from "../_authGuard.js";
 import { buildWebIssueBody, markInvoiceError } from "../_webInvoice.js";
-import { loadNotifyConfig, sendNotify } from "../_notify.js";
+import { loadNotifyConfig, sendNotify, ERP_URL } from "../_notify.js";
 
 const SUPABASE_URL = "https://vsqdzntwavegnwctzzgx.supabase.co";
 const KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
@@ -87,11 +87,15 @@ export default async function handler(req, res) {
     if (failedList.length) {
       const ncfg = await loadNotifyConfig();
       if (ncfg.invoiceNotifyEnabled !== false) {
-        const r = await sendNotify("invoice_error", `【TATA ERP】補開發票後仍有 ${failedList.length} 筆失敗`, [
-          `補開結果：成功 ${results.length - failedList.length} 筆、失敗 ${failedList.length} 筆`,
-          ...failedList.slice(0, 20).map((x) => `${x.id}：${x.error}`),
-          "請到 ERP「發票管理 → 作廢折讓」頁確認，或檢查綠界設定。",
-        ], ncfg);
+        const r = await sendNotify("invoice_error", `【TATA ERP】補開發票後仍有 ${failedList.length} 筆失敗`, {
+          title: `補開發票：${failedList.length} 筆仍失敗`,
+          level: "error",
+          intro: `本次補開共處理 ${results.length} 筆，成功 ${results.length - failedList.length} 筆，失敗 ${failedList.length} 筆。`,
+          table: { headers: ["訂單編號", "失敗原因"], rows: failedList.slice(0, 20).map((x) => [x.id, x.error]) },
+          actionLabel: "前往查看",
+          actionUrl: ERP_URL,
+          footnote: failedList.length > 20 ? `僅列出前 20 筆，共 ${failedList.length} 筆失敗。` : "",
+        }, ncfg);
         notified = r.sent;
       }
     }
