@@ -42,7 +42,7 @@ export function fillVars(str, order) {
 }
 
 // 信件 HTML（純 inline style，相容 Gmail/Outlook/手機）。顏色跟隨 ERP「品牌設定」。
-export function renderOrderMailHtml({ order, intro, brand, brandName = "TATA", title = "訂單已成立" }) {
+export function renderOrderMailHtml({ order, intro, brand, brandName = "TATA", title = "訂單已成立", lookupUrl = "" }) {
   const td = "padding:9px 12px;border-bottom:1px solid #e2e8f0;font-size:13px;color:#1a202c;vertical-align:top;";
   const items = Array.isArray(order.items) ? order.items : [];
   const rows = items.map((i) => {
@@ -71,25 +71,39 @@ ${sumRow("商品小計", money(order.subtotal))}${discount > 0 ? sumRow("折扣"
 <tr><td style="padding:24px">
 <div style="font-size:18px;font-weight:700;color:#1a202c;margin:0 0 10px">${esc(title)}</div>
 ${paragraphs}${table}${kv}
+${lookupUrl ? `<div style="margin:20px 0 4px"><a href="${esc(lookupUrl)}" style="display:inline-block;background:${brand.accent};color:#ffffff;text-decoration:none;font-size:14px;font-weight:700;padding:11px 22px;border-radius:8px">查詢訂單進度</a></div><div style="font-size:12px;color:#718096;margin-top:6px">查詢時需輸入訂單編號與下單時填寫的 Email。</div>` : ""}
 </td></tr>
 <tr><td style="padding:14px 24px;background:#f7fafc;color:#718096;font-size:12px;line-height:1.6;border-top:1px solid #e2e8f0">此信為系統自動發送，請勿直接回覆。訂單編號：${esc(order.id)}</td></tr>
 </table></td></tr></table></body></html>`;
 }
 
-function plainText(intro, order) {
+function plainText(intro, order, lookupUrl = "") {
   const lines = [intro, ""];
   (order.items || []).forEach((i) => lines.push(`${i.name || ""}${i.variant ? "（" + i.variant + "）" : ""} x ${i.qty}　${money((i.price || 0) * (i.qty || 0))}`));
   lines.push("", "訂單總額：" + money(order.total));
+  if (lookupUrl) lines.push("", "查詢訂單進度（需輸入訂單編號與下單 Email）：" + lookupUrl);
   return lines.join("\n");
 }
 
 // 組出信件內容（預覽與寄送共用）。ev 可含 subject / template，缺的用預設。
+// 官網網址：優先用 ERP 設定的 site_domain（自訂網域），沒設定就用預設官網網址
+async function loadSiteBase() {
+  try {
+    const r = await fetch(`${SUPABASE_URL}/rest/v1/erp_settings?key=eq.site_domain&select=value`, { headers: { apikey: KEY, Authorization: "Bearer " + KEY } });
+    let v = r.ok ? (await r.json())?.[0]?.value : "";
+    v = typeof v === "string" ? v.trim().replace(/\/+$/, "") : "";
+    if (v) return /^https?:\/\//i.test(v) ? v : "https://" + v;
+  } catch (e) {}
+  return "https://tata-shop-eta.vercel.app";
+}
+
 export async function buildOrderMail(order, ev, eventKey = "order_created") {
   const meta = EVENT_META[eventKey] || EVENT_META.order_created;
   const brand = await loadBrandColors();
+  const lookupUrl = order.id ? `${await loadSiteBase()}/order-lookup?o=${encodeURIComponent(order.id)}` : "";
   const intro = fillVars(ev?.template || meta.template, order);
   const subject = fillVars(ev?.subject || meta.subject, order) || meta.subject;
-  return { subject, html: renderOrderMailHtml({ order, intro, brand, title: meta.title }), text: plainText(intro, order) };
+  return { subject, html: renderOrderMailHtml({ order, intro, brand, title: meta.title, lookupUrl }), text: plainText(intro, order, lookupUrl) };
 }
 
 async function resendSend(to, mail) {

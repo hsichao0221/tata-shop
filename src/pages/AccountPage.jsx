@@ -3,6 +3,7 @@ import { useNavigate, Link } from "react-router-dom";
 import { useAuth } from "../AuthContext.jsx";
 import { SUPABASE_URL, SUPABASE_ANON_KEY, fetchRegistrationSettings, missingRequiredFields, REG_FIELD_LABELS } from "../supabase.js";
 import { computeCreditStatus } from "../creditLedger.js";
+import OrderProgress, { computeProgress, useProgressConfig } from "../OrderProgress.jsx";
 
 const inputStyle = { padding: "10px 12px", border: "1px solid #ddd", borderRadius: 6, fontSize: 14, width: "100%", boxSizing: "border-box" };
 const labelStyle = { color: "#999", fontSize: 12, marginBottom: 4 };
@@ -682,6 +683,7 @@ const orderStatusLabel = {
 
 function OrdersTab({ orders, loading, highlightOrderId, unreadReplyOrderIds = [], onMarkReplyRead, member }) {
   const [expanded, setExpanded] = useState(null); // 目前展開明細的訂單id
+  const progressCfg = useProgressConfig();
 
   // 從通知點擊「查看訂單」過來時，自動展開對應的那筆訂單，
   // 客人才能立刻看到並回覆訂單對話框，不用自己在清單裡找。
@@ -715,7 +717,8 @@ function OrdersTab({ orders, loading, highlightOrderId, unreadReplyOrderIds = []
       )}
       {!loading &&
         orders.map((o) => {
-          const status = orderStatusLabel[o.order_status] || orderStatusLabel[o.type] || { text: o.type, color: "#999" };
+          const pg = computeProgress(o, progressCfg);
+          const status = { text: pg.label, color: pg.color };
           const isOpen = expanded === o.id;
           const hasUnreadReply = unreadReplyOrderIds.includes(o.id);
           return (
@@ -762,6 +765,7 @@ function OrdersTab({ orders, loading, highlightOrderId, unreadReplyOrderIds = []
 
               {isOpen && (
                 <div style={{ borderTop: "1px solid #f0f0f0", padding: "16px", background: "#fafafa" }}>
+                  <OrderProgress order={o} cfg={progressCfg} />
                   <div style={{ marginBottom: 16 }}>
                     <div style={{ fontSize: 12, fontWeight: 700, color: "#666", marginBottom: 10 }}>商品明細</div>
                     {(o.items || []).map((item, i) => (

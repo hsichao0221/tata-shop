@@ -8,6 +8,7 @@ import einvoiceVoid from "./_routes/einvoice-void.js";
 import einvoicePrintData from "./_routes/einvoice-print-data.js";
 import einvoiceRetry from "./_routes/einvoice-retry.js";
 import einvoiceAllowanceVoid from "./_routes/einvoice-allowance-void.js";
+import orderLookup from "./_routes/order-lookup.js";
 import orderMail from "./_routes/order-mail.js";
 import notifyTest from "./_routes/notify-test.js";
 import lineBroadcast from "./_routes/line-broadcast.js";
@@ -26,6 +27,7 @@ const ROUTES = {
   "einvoice-retry": einvoiceRetry,
   "notify-test": notifyTest,
   "order-mail": orderMail,
+  "order-lookup": orderLookup,
   "line-broadcast": lineBroadcast,
   "translate": translate,
   "domain": domain,

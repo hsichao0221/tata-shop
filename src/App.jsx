@@ -18,6 +18,7 @@ import AccountPage from "./pages/AccountPage.jsx";
 import ForgotPasswordPage from "./pages/ForgotPasswordPage.jsx";
 import UpdatePasswordPage from "./pages/UpdatePasswordPage.jsx";
 import CouponCenterPage from "./pages/CouponCenterPage.jsx";
+import OrderLookupPage from "./pages/OrderLookupPage.jsx";
 
 // 注意：選單現在統一由MenuNav管理(讀取ERP「網店設計→🧭編輯目錄」的設定)，
 // 不再自動列出所有頁面——要顯示在導覽列的頁面，需要在ERP的網店目錄裡手動加進去，
@@ -185,6 +186,7 @@ export default function App() {
               <Route path="/cart" element={<CartPage />} />
               <Route path="/checkout" element={<CheckoutPage />} />
               <Route path="/order-result" element={<OrderResultPage />} />
+              <Route path="/order-lookup" element={<OrderLookupPage />} />
               <Route path="/login" element={<LoginPage />} />
               <Route path="/account" element={<AccountPage />} />
               <Route path="/forgot-password" element={<ForgotPasswordPage />} />

@@ -47,6 +47,13 @@ export default function OrderResultPage() {
           訂單編號：{orderId}
         </div>
       )}
+      {orderId && (
+        <div style={{ marginBottom: 14 }}>
+          <Link to={`/order-lookup?o=${encodeURIComponent(orderId)}`} style={{ color: "#222", fontSize: 14 }}>
+            查詢訂單進度 →
+          </Link>
+        </div>
+      )}
       <Link to="/" style={{ color: "#c0392b", fontSize: 14 }}>
         返回首頁繼續購物 →
       </Link>
