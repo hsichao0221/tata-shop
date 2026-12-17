@@ -686,6 +686,13 @@ export default async function handler(req, res) {
       const rlSubj = "pin:" + (userId ? "u:" + userId : "s:" + (storeId || ""));
       const rlIp = "pinip:" + clientIp;
       const rlMax = userId ? 8 : 30; // 店內打卡(pin-check)是整家店共用，額度放寬
+      // 每日上限：15分鐘視窗擋得住短時間連續猜，但攻擊者可以每15分鐘猜一輪、一直猜下去。
+      // 再加一道「24小時內累計失敗」的上限：單一店員 40 次、整家店共用的打卡 150 次，超過就當天鎖住(隔天自動解除)。
+      // 6位數PIN只有100萬種組合，整家店打卡是「同一個PIN比對所有人」，被猜中的機率會乘上店員人數，所以額度比單人更需要收緊。
+      const rlDay = "pind:" + (userId ? "u:" + userId : "s:" + (storeId || ""));
+      const rlDayMax = userId ? 40 : 150;
+      const DAY_MS = 24 * 60 * 60 * 1000;
+      if (await rlLocked(rlDay, rlDayMax)) { res.status(429).json({ success: false, error: "今天嘗試次數過多，已暫時鎖定，請聯絡管理員或明天再試" }); return; }
       if (await rlLocked(rlSubj, rlMax) || await rlLocked(rlIp, 60)) { res.status(429).json({ success: false, error: "嘗試次數過多，請稍後再試" }); return; }
       let candidates = [];
       if (action === "pin-login") {
@@ -704,7 +711,7 @@ export default async function handler(req, res) {
         const m = pinMatches(u.pin, String(pin), u.id);
         if (m.ok) { matched = u; upgrade = !!m.upgrade; break; }
       }
-      if (!matched) { await rlFail(rlSubj); await rlFail(rlIp); res.status(200).json({ success: false, error: "PIN錯誤" }); return; }
+      if (!matched) { await rlFail(rlSubj); await rlFail(rlIp); await rlFail(rlDay, DAY_MS); res.status(200).json({ success: false, error: "PIN錯誤" }); return; }
       if (userId) await rlClear(rlSubj);
       if (upgrade) {
         sbFetch(`/pos_users?id=eq.${encodeURIComponent(matched.id)}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ pin: hashPinLegacy(String(pin), matched.id) }) }).catch(() => {});
