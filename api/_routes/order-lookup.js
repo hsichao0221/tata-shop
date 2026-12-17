@@ -13,6 +13,22 @@ function limited(ip) {
   return arr.length > 8;
 }
 
+// 跨伺服器實例共用的計數(存在資料庫 rpc_rate_hits，函式 rate_hit 只有 service_role 能呼叫)，
+// 伺服器重啟或同時跑多個實例都不會讓額度被重置。資料庫讀寫失敗時回傳 null，改用上面的記憶體計數，不讓查詢整個壞掉。
+async function limitedShared(ip) {
+  if (!KEY || ip === "unknown") return null;
+  try {
+    const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/rate_hit`, {
+      method: "POST",
+      headers: { apikey: KEY, Authorization: "Bearer " + KEY, "Content-Type": "application/json" },
+      body: JSON.stringify({ p_key: "order-lookup|" + ip, p_max: 8 }),
+    });
+    if (!r.ok) return null;
+    const v = await r.json();
+    return typeof v === "boolean" ? v : null;
+  } catch (e) { return null; }
+}
+
 export default async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
@@ -20,7 +36,7 @@ export default async function handler(req, res) {
   if (req.method === "OPTIONS") { res.status(200).end(); return; }
   if (req.method !== "POST") { res.status(405).json({ error: "Method not allowed" }); return; }
   const ip = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim() || "unknown";
-  if (limited(ip)) { res.status(429).json({ error: "查詢太頻繁，請稍後再試" }); return; }
+  if (await limitedShared(ip) ?? limited(ip)) { res.status(429).json({ error: "查詢太頻繁，請稍後再試" }); return; }
   const orderId = String(req.body?.orderId || "").trim().slice(0, 40);
   const email = String(req.body?.email || "").trim().toLowerCase().slice(0, 120);
   const NOT_FOUND = { error: "找不到符合的訂單，請確認訂單編號與下單時填寫的 Email" };
