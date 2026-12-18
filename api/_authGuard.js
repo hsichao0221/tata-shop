@@ -10,7 +10,7 @@ const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
 function signingKey() {
   return crypto.createHash("sha256").update("erp-session|" + SERVICE_KEY).digest();
 }
-function verifySession(token) {
+export function verifySession(token) {
   if (typeof token !== "string" || token.indexOf(".") < 0) return null;
   const [body, sig] = token.split(".");
   const expect = crypto.createHmac("sha256", signingKey()).update(body).digest("base64url");

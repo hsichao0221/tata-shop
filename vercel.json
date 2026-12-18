@@ -21,6 +21,10 @@
       "destination": "/api/router?route=pay-link"
     },
     {
+      "source": "/api/security-alert",
+      "destination": "/api/router?route=security-alert"
+    },
+    {
       "source": "/api/order-lookup",
       "destination": "/api/router?route=order-lookup"
     },
