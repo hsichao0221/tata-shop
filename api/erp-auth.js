@@ -521,6 +521,18 @@ export default async function handler(req, res) {
       {
         // 新版登入：有開兩步驟驗證的帳號，這裡不回傳員工資料與憑證，只給一張5分鐘的驗證券，
         // 要再用驗證碼呼叫verify-totp才會拿到憑證。驗證秘鑰從此不會傳到瀏覽器。
+        // 安全政策「強制雙重驗證」(erp_settings.security_policy.requireTotp)：非管理員沒開雙重驗證就不放行，
+        // 管理員不受限，避免全部被鎖在門外；開啟前請先替員工在「帳號管理」設定好。
+        if (!(u.totp_enabled && u.totp_secret) && u.role !== "admin") {
+          try {
+            const pr = await sbFetch(`/erp_settings?key=eq.security_policy&select=value`);
+            const pv = (await pr.json())?.[0]?.value;
+            if (pv && pv.requireTotp) {
+              res.status(200).json({ success: false, error: "公司已規定登入必須使用雙重驗證，請找管理員先替你開啟，再重新登入" });
+              return;
+            }
+          } catch (e) { /* 讀不到政策就照一般流程，不因此擋人 */ }
+        }
         if (u.totp_enabled && u.totp_secret) {
           res.status(200).json({ success: true, needTotp: true, ticket: signPayload({ p: "totp", uid: u.id, exp: Date.now() + TICKET_TTL_MS }) });
           return;
