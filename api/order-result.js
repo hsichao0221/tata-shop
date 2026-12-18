@@ -1,3 +1,4 @@
+import { baseOrderId } from "./_ecpayUtils.js";
 // ECPay 的 OrderResultURL，官方規定是用 POST 方式回傳付款結果參數，
 // 不能直接指向一個純前端的 React 頁面（會收到405錯誤，因為前端頁面只接受GET請求）。
 // 這個後端 API 負責接收這個 POST 請求，取出關鍵的付款結果資訊，
@@ -6,7 +7,7 @@
 export default async function handler(req, res) {
   try {
     const data = req.body || {};
-    const orderId = data.MerchantTradeNo || "";
+    const orderId = baseOrderId(data.MerchantTradeNo || "");
     const rtnCode = data.RtnCode || "";
 
     // 用 302 redirect 導向前端的訂單結果頁，帶上訂單編號和付款狀態

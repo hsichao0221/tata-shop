@@ -35,3 +35,11 @@ export function generateCheckMacValue(params, hashKey, hashIV) {
   const hash = crypto.createHash("sha256").update(encoded).digest("hex");
   return hash.toUpperCase();
 }
+
+// 後台「付款連結」重新產生時，MerchantTradeNo 會是「原訂單號 + R + 1碼」（共20碼），
+// 這個函式把它還原成原本的訂單號；一般訂單號（18碼 SHOP...）不受影響。
+export function baseOrderId(no) {
+  const s = String(no || "");
+  const m = /^(SHOP[0-9A-Z]{14})R[0-9A-Z]$/i.exec(s);
+  return m ? m[1] : s;
+}

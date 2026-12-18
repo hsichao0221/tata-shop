@@ -1,4 +1,4 @@
-import { generateCheckMacValue } from "./_ecpayUtils.js";
+import { generateCheckMacValue, baseOrderId } from "./_ecpayUtils.js";
 import { internalKey } from "./_authGuard.js";
 import { markInvoiceError, issueWebInvoiceWithRetry } from "./_webInvoice.js";
 import { sendOrderConfirmation } from "./_customerMail.js";
@@ -132,6 +132,8 @@ export default async function handler(req, res) {
       res.status(200).send("0|FAIL");
       return;
     }
+    // 檢查碼通過後，才把「後台付款連結」產生的 R? 尾碼還原成原訂單號（後面都用原訂單號查單、更新）
+    data.MerchantTradeNo = baseOrderId(data.MerchantTradeNo);
 
     if (data.RtnCode !== "1") {
       // 付款失敗：訂單在 pos_orders 裡會繼續停留在 pending 狀態，
