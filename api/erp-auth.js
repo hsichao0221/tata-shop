@@ -528,7 +528,8 @@ export default async function handler(req, res) {
             const pr = await sbFetch(`/erp_settings?key=eq.security_policy&select=value`);
             const pv = (await pr.json())?.[0]?.value;
             if (pv && pv.requireTotp) {
-              res.status(200).json({ success: false, error: "公司已規定登入必須使用雙重驗證，請找管理員先替你開啟，再重新登入" });
+              // 不直接擋人：給一張15分鐘的「設定雙重驗證」專用券，讓前端帶他一步步自己設定好再進系統
+              res.status(200).json({ success: true, needTotpSetup: true, ticket: signPayload({ p: "totp-setup", uid: u.id, exp: Date.now() + 15 * 60 * 1000 }) });
               return;
             }
           } catch (e) { /* 讀不到政策就照一般流程，不因此擋人 */ }
@@ -579,6 +580,45 @@ export default async function handler(req, res) {
       await rlClear("totp:" + t.uid);
       res.status(200).json({ success: true, user: toSafeUser(u), session: signPayload({ p: "session", uid: u.id, exp: Date.now() + SESSION_TTL_MS }), dbToken: mintDbToken(u) });
     } catch (e) { console.error("verify-totp error:", e); res.status(500).json({ error: "驗證時發生錯誤" }); }
+    return;
+  }
+
+  // 引導式設定雙重驗證(員工自己)：登入密碼正確且公司規定必須開啟時，用「設定券」換一組由伺服器產生的秘鑰
+  if (action === "totp-setup-start") {
+    try {
+      const t = verifyPayload((req.body || {}).ticket, "totp-setup");
+      if (!t) { res.status(200).json({ success: false, error: "設定已逾時，請重新登入" }); return; }
+      const u = await getUserById(t.uid);
+      if (!u || !u.active || (u.totp_enabled && u.totp_secret)) { res.status(200).json({ success: false, error: "無法設定，請重新登入" }); return; }
+      const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+      const rnd = crypto.randomBytes(20);
+      let secret = ""; for (const b of rnd) secret += chars[b % 32];
+      const uri = `otpauth://totp/TATA%20ERP:${encodeURIComponent(u.email)}?secret=${secret}&issuer=TATA%20ERP&algorithm=SHA1&digits=6&period=30`;
+      res.status(200).json({ success: true, secret, uri, setup: signPayload({ p: "totp-setup2", uid: u.id, secret, exp: Date.now() + 15 * 60 * 1000 }) });
+    } catch (e) { console.error("totp-setup-start error:", e); res.status(500).json({ error: "設定失敗" }); }
+    return;
+  }
+  if (action === "totp-setup-confirm") {
+    try {
+      const { setup, code } = req.body || {};
+      const t = verifyPayload(setup, "totp-setup2");
+      if (!t) { res.status(200).json({ success: false, error: "設定已逾時，請重新登入" }); return; }
+      if (await rlLocked("totpsetup:" + t.uid, 6)) { res.status(429).json({ success: false, error: "嘗試次數過多，請稍後再試" }); return; }
+      const u = await getUserById(t.uid);
+      if (!u || !u.active || (u.totp_enabled && u.totp_secret)) { res.status(200).json({ success: false, error: "無法設定，請重新登入" }); return; }
+      if (!verifyTotpServer(t.secret, String(code || ""))) {
+        await rlFail("totpsetup:" + t.uid);
+        res.status(200).json({ success: false, error: "驗證碼不正確，請確認手機上的6位數後再試一次" });
+        return;
+      }
+      const r = await sbFetch(`/pos_users?id=eq.${encodeURIComponent(u.id)}`, {
+        method: "PATCH", headers: { Prefer: "return=minimal" },
+        body: JSON.stringify({ totp_secret: t.secret, totp_enabled: true, updated_at: new Date().toISOString(), last_action_by: u.name || u.email || "本人", last_action_reason: "本人依公司規定完成雙重驗證設定" }),
+      });
+      if (!r.ok) { res.status(500).json({ error: "啟用失敗" }); return; }
+      await rlClear("totpsetup:" + t.uid);
+      res.status(200).json({ success: true, user: toSafeUser({ ...u, totp_enabled: true, totp_secret: t.secret }), session: signPayload({ p: "session", uid: u.id, exp: Date.now() + SESSION_TTL_MS }), dbToken: mintDbToken(u) });
+    } catch (e) { console.error("totp-setup-confirm error:", e); res.status(500).json({ error: "啟用失敗" }); }
     return;
   }
 
