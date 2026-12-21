@@ -9,10 +9,10 @@ const SITE_NAME = "TATA";
 
 // 舊 SHOPLINE 分類代稱 → 新官網分類代稱（對不到的導去 /products）
 const LEGACY_CATEGORY = {
-  tops: "tops", "t-shirts": "tops", shirts: "tops", knitwears: "tops",
+  tops: "tops", "t-shirts": "t-shirts", shirts: "tops", knitwears: "knitwears",
   outwears: "outerwear", dresses: "dresses", accessories: "accessories",
-  trousers: "bottoms", skirts: "bottoms",
-  "kids-tops": "kids-tops", "kids-trousers": "kids-bottoms", "kids-outwears": "kids-outerwear", "kids-dresses": "kids-dresses",
+  trousers: "trousers", skirts: "skirts", kids: "kids", "2k10off": "kids",
+  "kids-tops": "kids-tops", "kids-trousers": "kids-trousers", "kids-outwears": "kids-outerwear", "kids-dresses": "kids-dresses", "kids-accessories": "kids-accessories",
   new: "all",
 };
 
@@ -157,7 +157,7 @@ export default async function handler(req, res) {
         }
         if (/^[a-z0-9-]+$/.test(slug) && !categories.find((x) => x.slug === slug)) {
           // 其他舊 SHOPLINE 分類（主題/促銷/針織等）沒有對應新分類 → 轉到全部商品
-          if (["knitwears", "shoes", "plus", "kids", "2k10off", "newss", "autumn", "hottest", "productlist", "light-lifestyle-wear", "denim", "office-workers", "simple-style", "sale", "2pcs-10-off", "online-exclusive-offers", "in-stock"].includes(slug)) return redirect(res, "/products");
+          if (["shoes", "plus", "newss", "autumn", "hottest", "productlist", "light-lifestyle-wear", "denim", "office-workers", "simple-style", "sale", "2pcs-10-off", "online-exclusive-offers", "in-stock"].includes(slug)) return redirect(res, "/products");
         }
         return send(res, 404, render(tpl, head({ title: "找不到分類｜TATA", description: "這個分類不存在或網址有誤。", canonical: canonicalOf("/products") })), { noindex: true });
       }

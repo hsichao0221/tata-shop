@@ -125,16 +125,24 @@ export async function fetchFeaturedProducts(limit = 12) {
 // 預設分類清單：對應 ERP 商品本身就有的 category 欄位，
 // 這是「讀不到自訂分類時」的安全 fallback，確保網站一定有基本的分類可用。
 const DEFAULT_CATEGORIES = [
-  { id: "all", label: "所有商品", filterMode: "all", order: 0, showInMenu: true },
+  { id: "all", label: "所有商品", filterMode: "all", filterValue: "", order: 0, showInMenu: true },
   { id: "tops", label: "上衣", filterMode: "category", filterValue: "上衣", order: 10, showInMenu: true },
-  { id: "bottoms", label: "下著", filterMode: "category", filterValue: "下著", order: 11, showInMenu: true },
-  { id: "outerwear", label: "外套", filterMode: "category", filterValue: "外套", order: 12, showInMenu: true },
-  { id: "dresses", label: "洋裝", filterMode: "category", filterValue: "洋裝", order: 13, showInMenu: true },
-  { id: "accessories", label: "配件", filterMode: "category", filterValue: "配件", order: 14, showInMenu: true },
-  { id: "kids_tops", label: "童上衣", filterMode: "category", filterValue: "童上衣", order: 20, showInMenu: true },
-  { id: "kids_bottoms", label: "童下著", filterMode: "category", filterValue: "童下著", order: 21, showInMenu: true },
-  { id: "kids_outerwear", label: "童外套", filterMode: "category", filterValue: "童外套", order: 22, showInMenu: true },
-  { id: "kids_dresses", label: "童洋裝", filterMode: "category", filterValue: "童洋裝", order: 23, showInMenu: true },
+  { id: "tshirts", label: "T恤", filterMode: "category", filterValue: "T恤", order: 20, showInMenu: true },
+  { id: "knitwear", label: "針織", filterMode: "category", filterValue: "針織上衣", order: 30, showInMenu: true },
+  { id: "trousers", label: "褲子", filterMode: "category", filterValue: "褲子", order: 40, showInMenu: true },
+  { id: "skirts", label: "裙子", filterMode: "category", filterValue: "裙子", order: 50, showInMenu: true },
+  { id: "outerwear", label: "外套", filterMode: "category", filterValue: "外套", order: 60, showInMenu: true },
+  { id: "dresses", label: "洋裝", filterMode: "category", filterValue: "洋裝/套裝", order: 70, showInMenu: true },
+  { id: "accessories", label: "配件", filterMode: "category", filterValue: "配件", order: 80, showInMenu: true },
+  { id: "kids", label: "童裝", filterMode: "group", filterValue: "童裝", order: 90, showInMenu: true },
+  { id: "kids_tops", label: "童上衣", filterMode: "category", filterValue: "童上衣", order: 100, showInMenu: true },
+  { id: "kids_tshirts", label: "童T恤", filterMode: "category", filterValue: "童T恤", order: 110, showInMenu: true },
+  { id: "kids_knitwear", label: "童針織", filterMode: "category", filterValue: "童針織上衣", order: 120, showInMenu: true },
+  { id: "kids_trousers", label: "童褲子", filterMode: "category", filterValue: "童褲子", order: 130, showInMenu: true },
+  { id: "kids_skirts", label: "童裙子", filterMode: "category", filterValue: "童裙子", order: 140, showInMenu: true },
+  { id: "kids_outerwear", label: "童外套", filterMode: "category", filterValue: "童外套", order: 150, showInMenu: true },
+  { id: "kids_dresses", label: "童洋裝", filterMode: "category", filterValue: "童洋裝/套裝", order: 160, showInMenu: true },
+  { id: "kids_accessories", label: "童配件", filterMode: "category", filterValue: "童配件", order: 170, showInMenu: true },
 ];
 
 // 讀取分類清單：讀不到自訂分類時，回傳上面這份預設清單，確保網站一定能正常顯示分類選單
@@ -176,6 +184,11 @@ export function filterProductsByCategory(products, category) {
 
   if (category.filterMode === "category") {
     return active.filter((p) => p.category === category.filterValue);
+  }
+  if (category.filterMode === "category_any") {
+    // 多個商品類型合併成一個分類，用 | 分隔，例：褲子|裙子
+    const vals = String(category.filterValue || "").split("|").map((v) => v.trim()).filter(Boolean);
+    return active.filter((p) => vals.includes(p.category));
   }
   if (category.filterMode === "group") {
     return active.filter((p) => p.group === category.filterValue);
