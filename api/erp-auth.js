@@ -591,7 +591,7 @@ export default async function handler(req, res) {
       const u = await getUserById(t.uid);
       if (!u || !u.active || (u.totp_enabled && u.totp_secret)) { res.status(200).json({ success: false, error: "無法設定，請重新登入" }); return; }
       const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
-      const rnd = crypto.randomBytes(20);
+      const rnd = crypto.randomBytes(32); // 32 碼(160 bit，8 的倍數)：iPhone 版驗證器對非標準長度會拒絕
       let secret = ""; for (const b of rnd) secret += chars[b % 32];
       const uri = `otpauth://totp/TATA%20ERP:${encodeURIComponent(u.email)}?secret=${secret}&issuer=TATA%20ERP&algorithm=SHA1&digits=6&period=30`;
       res.status(200).json({ success: true, secret, uri, setup: signPayload({ p: "totp-setup2", uid: u.id, secret, exp: Date.now() + 15 * 60 * 1000 }) });
