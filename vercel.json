@@ -69,6 +69,34 @@
       "destination": "/api/router?route=supabase-config"
     },
     {
+      "source": "/robots.txt",
+      "destination": "/api/router?route=seo&path=/robots.txt"
+    },
+    {
+      "source": "/sitemap.xml",
+      "destination": "/api/router?route=seo&path=/sitemap.xml"
+    },
+    {
+      "source": "/products/:slug*",
+      "destination": "/api/router?route=seo&path=/products/:slug*"
+    },
+    {
+      "source": "/categories/:slug*",
+      "destination": "/api/router?route=seo&path=/categories/:slug*"
+    },
+    {
+      "source": "/pages/:slug*",
+      "destination": "/api/router?route=seo&path=/pages/:slug*"
+    },
+    {
+      "source": "/zh-hant/:rest*",
+      "destination": "/api/router?route=seo&path=/zh-hant/:rest*"
+    },
+    {
+      "source": "/en/:rest*",
+      "destination": "/api/router?route=seo&path=/en/:rest*"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }
@@ -100,6 +128,21 @@
         {
           "key": "Content-Security-Policy",
           "value": "frame-ancestors 'self'; base-uri 'self'; object-src 'none'"
+        }
+      ]
+    },
+    {
+      "source": "/(.*)",
+      "has": [
+        {
+          "type": "host",
+          "value": ".*\\.vercel\\.app"
+        }
+      ],
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
         }
       ]
     }

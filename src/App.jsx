@@ -183,6 +183,7 @@ export default function App() {
               <Route path="/pages/:slug" element={<DynamicPage />} />
               <Route path="/products" element={<ProductListPage />} />
               <Route path="/products/:sku" element={<ProductPage />} />
+              <Route path="/categories/:slug" element={<ProductListPage />} />
               <Route path="/cart" element={<CartPage />} />
               <Route path="/checkout" element={<CheckoutPage />} />
               <Route path="/order-result" element={<OrderResultPage />} />

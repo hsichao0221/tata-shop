@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useSearchParams, useParams } from "react-router-dom";
+import { usePageMeta } from "../hooks/usePageMeta.js";
 import { fetchAllProducts, fetchCategories, filterProductsByCategory, filterActiveProducts, fetchSalesCountBySku } from "../supabase.js";
 import ProductCard from "../components/ProductCard.jsx";
 import CategoryNav from "../components/CategoryNav.jsx";
@@ -50,7 +51,8 @@ function sortProducts(products, sortBy, salesCount) {
 
 export default function ProductListPage() {
   const [searchParams] = useSearchParams();
-  const categoryId = searchParams.get("category");
+  const { slug: routeSlug } = useParams(); // /categories/:slug 進來時有值（網址代稱或分類ID都可）
+  const categoryParam = routeSlug || searchParams.get("category");
 
   const [allProducts, setAllProducts] = useState([]);
   const [categories, setCategories] = useState([]);
@@ -80,11 +82,13 @@ export default function ProductListPage() {
   // 切換分類或搜尋字時，重新從頭顯示，不延續上一個分類的「已顯示數量」
   useEffect(() => {
     setVisibleCount(PAGE_SIZE);
-  }, [categoryId, searchParams.get("q")]);
+  }, [categoryParam, searchParams.get("q")]);
 
   // 依網址上的 category 參數，找到對應的分類定義；找不到就視為「全部」，
   // filterProductsByCategory 在找不到分類定義時本身也有 fallback 回傳全部上架商品，雙重保險
-  const activeCategory = categories.find((c) => c.id === categoryId);
+  const activeCategory = categories.find((c) => c.id === categoryParam || (c.slug && c.slug === categoryParam));
+  const categoryId = activeCategory?.id || categoryParam;
+  usePageMeta(activeCategory ? { title: activeCategory.label, seoTitle: activeCategory.seoTitle, seoDescription: activeCategory.seoDescription } : null);
   const searchQuery = (searchParams.get("q") || "").trim();
   // 有搜尋字的話，用商品名稱(中英文都比對)/貨號模糊比對(不分大小寫)，取代原本的分類篩選；
   // 沒有搜尋字才照原本邏輯依分類篩選。搜尋結果一樣會套用缺貨排最後等排序規則。

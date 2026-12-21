@@ -10,7 +10,7 @@ export function usePageMeta(page) {
     if (!page) return;
     const prevTitle = document.title;
     const title = page.seoTitle || page.title;
-    document.title = title ? `${title} | TATA` : document.title;
+    document.title = title ? (/TATA/.test(title) ? title : `${title} | TATA`) : document.title;
 
     let metaDesc = document.querySelector('meta[name="description"]');
     if (!metaDesc) {

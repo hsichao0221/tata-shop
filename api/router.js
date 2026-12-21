@@ -18,6 +18,7 @@ import sendBroadcastEmail from "./_routes/send-broadcast-email.js";
 import supabaseConfig from "./_routes/supabase-config.js";
 import payLink from "./_routes/pay-link.js";
 import securityAlert from "./_routes/security-alert.js";
+import seo from "./_routes/seo.js";
 
 // 白名單：只有這裡列出的名稱才會被執行，路由名稱不會被拿去組檔案路徑。
 const ROUTES = {
@@ -37,6 +38,7 @@ const ROUTES = {
   "supabase-config": supabaseConfig,
   "pay-link": payLink,
   "security-alert": securityAlert,
+  "seo": seo,
 };
 
 function pickRoute(req) {
