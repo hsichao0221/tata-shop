@@ -29,8 +29,7 @@ async function loadEcpayConfig() {
 }
 
 // 官網賣出商品時，扣減真實庫存(pos_inventory_stock)。
-// 一定會扣官網(web)自己的庫存；如果後台「總倉庫存同步設定」(hqSyncEnabled)是開啟的，
-// 同時也扣總倉(hq)的庫存，讓總倉的數字能反映「這批貨已經被賣掉」，不是只有增加、沒有減少。
+// 只扣官網(web)自己的庫存。官網、門市、中央倉是三個各自獨立的倉位，官網賣出不會動到中央倉。
 // 任何一個貨號扣庫存失敗都只記錄log，不會讓整個付款流程失敗(訂單本身已經成立，庫存問題事後可以用「手動校正」補救)。
 async function deductInventoryForOrder(items, orderId) {
   const hdrs = {
@@ -39,15 +38,6 @@ async function deductInventoryForOrder(items, orderId) {
     "Content-Type": "application/json",
     "Prefer": "resolution=merge-duplicates",
   };
-
-  let hqSyncEnabled = false;
-  try {
-    const r = await fetch(`${SUPABASE_URL}/rest/v1/erp_settings?key=eq.hqSyncEnabled&select=value`, { headers: hdrs });
-    const d = r.ok ? await r.json() : [];
-    hqSyncEnabled = !!d?.[0]?.value;
-  } catch (e) {
-    console.warn("讀取總倉庫存同步設定失敗，預設不同步:", e);
-  }
 
   for (const item of items) {
     if (!item.sku || !item.qty) continue;
@@ -77,34 +67,6 @@ async function deductInventoryForOrder(items, orderId) {
       });
     } catch (e) {
       console.warn("扣減官網庫存失敗:", item.sku, e);
-    }
-
-    // 如果開啟總倉同步，一併扣總倉庫存
-    if (hqSyncEnabled) {
-      try {
-        const curHqRes = await fetch(
-          `${SUPABASE_URL}/rest/v1/pos_inventory_stock?sku=eq.${encodeURIComponent(item.sku)}&store_id=eq.hq&select=qty`,
-          { headers: hdrs }
-        );
-        const curHqRows = curHqRes.ok ? await curHqRes.json() : [];
-        const curHqQty = curHqRows?.[0]?.qty || 0;
-        const newHqQty = curHqQty - item.qty;
-        await fetch(`${SUPABASE_URL}/rest/v1/pos_inventory_stock?on_conflict=sku,store_id`, {
-          method: "POST",
-          headers: hdrs,
-          body: JSON.stringify({
-            sku: item.sku, store_id: "hq", store_name: "中央倉",
-            qty: newHqQty, product_name: item.name || "",
-            updated_at: new Date().toISOString(),
-          }),
-        });
-        await fetch(`${SUPABASE_URL}/rest/v1/pos_stock_logs`, {
-          method: "POST", headers: hdrs,
-          body: JSON.stringify({ store_id: "hq", sku: item.sku, type: "web_sale_sync", qty_change: -item.qty, ref_id: orderId, created_at: new Date().toISOString() }),
-        });
-      } catch (e) {
-        console.warn("同步扣減總倉庫存失敗:", item.sku, e);
-      }
     }
   }
 }
