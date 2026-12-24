@@ -1,0 +1,1321 @@
+[
+ {
+  "name": "滿額折：差1元不達標",
+  "promotions": [
+   {
+    "id": "spend500",
+    "name": "spend500",
+    "type": "spend_threshold",
+    "active": true,
+    "stackable": false,
+    "channel_online": true,
+    "channel_store": true,
+    "discount_type": "amount",
+    "discount_value": 500,
+    "condition_value": 5000
+   }
+  ],
+  "items": [
+   {
+    "sku": "X",
+    "name": "商品",
+    "category": "上衣",
+    "tags": [],
+    "price": 4999,
+    "qty": 1
+   }
+  ],
+  "ctx": {},
+  "expected": 0
+ },
+ {
+  "name": "滿額折：剛好達標",
+  "promotions": [
+   {
+    "id": "spend500",
+    "name": "spend500",
+    "type": "spend_threshold",
+    "active": true,
+    "stackable": false,
+    "channel_online": true,
+    "channel_store": true,
+    "discount_type": "amount",
+    "discount_value": 500,
+    "condition_value": 5000
+   }
+  ],
+  "items": [
+   {
+    "sku": "X",
+    "name": "商品",
+    "category": "上衣",
+    "tags": [],
+    "price": 5000,
+    "qty": 1
+   }
+  ],
+  "ctx": {},
+  "expected": 500
+ },
+ {
+  "name": "滿2件9折：只買1件",
+  "promotions": [
+   {
+    "id": "q2_9",
+    "name": "q2_9",
+    "type": "qty_threshold",
+    "active": true,
+    "stackable": false,
+    "channel_online": true,
+    "channel_store": true,
+    "discount_type": "percent",
+    "discount_value": 9,
+    "condition_value": 2
+   }
+  ],
+  "items": [
+   {
+    "sku": "X",
+    "name": "商品",
+    "category": "上衣",
+    "tags": [],
+    "price": 1000,
+    "qty": 1
+   }
+  ],
+  "ctx": {},
+  "expected": 0
+ },
+ {
+  "name": "滿2件9折：2件共2000",
+  "promotions": [
+   {
+    "id": "q2_9",
+    "name": "q2_9",
+    "type": "qty_threshold",
+    "active": true,
+    "stackable": false,
+    "channel_online": true,
+    "channel_store": true,
+    "discount_type": "percent",
+    "discount_value": 9,
+    "condition_value": 2
+   }
+  ],
+  "items": [
+   {
+    "sku": "X",
+    "name": "商品",
+    "category": "上衣",
+    "tags": [],
+    "price": 1000,
+    "qty": 2
+   }
+  ],
+  "ctx": {},
+  "expected": 200,
+  "applied": [
+   "q2_9"
+  ]
+ },
+ {
+  "name": "滿2件9折：3件共3000",
+  "promotions": [
+   {
+    "id": "q2_9",
+    "name": "q2_9",
+    "type": "qty_threshold",
+    "active": true,
+    "stackable": false,
+    "channel_online": true,
+    "channel_store": true,
+    "discount_type": "percent",
+    "discount_value": 9,
+    "condition_value": 2
+   }
+  ],
+  "items": [
+   {
+    "sku": "X",
+    "name": "商品",
+    "category": "上衣",
+    "tags": [],
+    "price": 1000,
+    "qty": 3
+   }
+  ],
+  "ctx": {},
+  "expected": 300
+ },
+ {
+  "name": "階梯：2件9折",
+  "promotions": [
+   {
+    "id": "tier",
+    "name": "tier",
+    "type": "qty_tiered",
+    "active": true,
+    "stackable": false,
+    "channel_online": true,
+    "channel_store": true,
+    "tiers": [
+     {
+      "qty": 2,
+      "discount_type": "percent",
+      "discount_value": 9
+     },
+     {
+      "qty": 3,
+      "discount_type": "percent",
+      "discount_value": 8.5
+     }
+    ]
+   }
+  ],
+  "items": [
+   {
+    "sku": "X",
+    "name": "商品",
+    "category": "上衣",
+    "tags": [],
+    "price": 1000,
+    "qty": 2
+   }
+  ],
+  "ctx": {},
+  "expected": 200
+ },
+ {
+  "name": "階梯：3件取最高階8.5折",
+  "promotions": [
+   {
+    "id": "tier",
+    "name": "tier",
+    "type": "qty_tiered",
+    "active": true,
+    "stackable": false,
+    "channel_online": true,
+    "channel_store": true,
+    "tiers": [
+     {
+      "qty": 2,
+      "discount_type": "percent",
+      "discount_value": 9
+     },
+     {
+      "qty": 3,
+      "discount_type": "percent",
+      "discount_value": 8.5
+     }
+    ]
+   }
+  ],
+  "items": [
+   {
+    "sku": "X",
+    "name": "商品",
+    "category": "上衣",
+    "tags": [],
+    "price": 1000,
+    "qty": 3
+   }
+  ],
+  "ctx": {},
+  "expected": 450
+ },
+ {
+  "name": "打9.5折：1900、2件",
+  "promotions": [
+   {
+    "id": "q2_9",
+    "name": "q2_9",
+    "type": "qty_threshold",
+    "active": true,
+    "stackable": false,
+    "channel_online": true,
+    "channel_store": true,
+    "discount_type": "percent",
+    "discount_value": 9.5,
+    "condition_value": 2
+   }
+  ],
+  "items": [
+   {
+    "sku": "X",
+    "name": "商品",
+    "category": "上衣",
+    "tags": [],
+    "price": 950,
+    "qty": 2
+   }
+  ],
+  "ctx": {},
+  "expected": 95
+ },
+ {
+  "name": "固定金額超過小計：只折到小計",
+  "promotions": [
+   {
+    "id": "big",
+    "name": "big",
+    "type": "qty_threshold",
+    "active": true,
+    "stackable": false,
+    "channel_online": true,
+    "channel_store": true,
+    "discount_type": "amount",
+    "discount_value": 5000,
+    "condition_value": 1
+   }
+  ],
+  "items": [
+   {
+    "sku": "X",
+    "name": "商品",
+    "category": "上衣",
+    "tags": [],
+    "price": 1000,
+    "qty": 1
+   }
+  ],
+  "ctx": {},
+  "expected": 1000
+ },
+ {
+  "name": "未啟用的活動不算",
+  "promotions": [
+   {
+    "id": "q2_9",
+    "name": "q2_9",
+    "type": "qty_threshold",
+    "active": false,
+    "stackable": false,
+    "channel_online": true,
+    "channel_store": true,
+    "discount_type": "percent",
+    "discount_value": 9,
+    "condition_value": 2
+   }
+  ],
+  "items": [
+   {
+    "sku": "X",
+    "name": "商品",
+    "category": "上衣",
+    "tags": [],
+    "price": 1000,
+    "qty": 2
+   }
+  ],
+  "ctx": {},
+  "expected": 0
+ },
+ {
+  "name": "已過期的活動不算",
+  "promotions": [
+   {
+    "id": "q2_9",
+    "name": "q2_9",
+    "type": "qty_threshold",
+    "active": true,
+    "stackable": false,
+    "channel_online": true,
+    "channel_store": true,
+    "discount_type": "percent",
+    "discount_value": 9,
+    "condition_value": 2,
+    "expire_date": "2026-01-01"
+   }
+  ],
+  "items": [
+   {
+    "sku": "X",
+    "name": "商品",
+    "category": "上衣",
+    "tags": [],
+    "price": 1000,
+    "qty": 2
+   }
+  ],
+  "ctx": {
+   "now": "2026-12-24T12:00:00+08:00"
+  },
+  "expected": 0
+ },
+ {
+  "name": "尚未開始的活動不算",
+  "promotions": [
+   {
+    "id": "q2_9",
+    "name": "q2_9",
+    "type": "qty_threshold",
+    "active": true,
+    "stackable": false,
+    "channel_online": true,
+    "channel_store": true,
+    "discount_type": "percent",
+    "discount_value": 9,
+    "condition_value": 2,
+    "start_date": "2027-01-01"
+   }
+  ],
+  "items": [
+   {
+    "sku": "X",
+    "name": "商品",
+    "category": "上衣",
+    "tags": [],
+    "price": 1000,
+    "qty": 2
+   }
+  ],
+  "ctx": {
+   "now": "2026-12-24T12:00:00+08:00"
+  },
+  "expected": 0
+ },
+ {
+  "name": "已開始的活動有效",
+  "promotions": [
+   {
+    "id": "q2_9",
+    "name": "q2_9",
+    "type": "qty_threshold",
+    "active": true,
+    "stackable": false,
+    "channel_online": true,
+    "channel_store": true,
+    "discount_type": "percent",
+    "discount_value": 9,
+    "condition_value": 2,
+    "start_date": "2026-12-25"
+   }
+  ],
+  "items": [
+   {
+    "sku": "X",
+    "name": "商品",
+    "category": "上衣",
+    "tags": [],
+    "price": 1000,
+    "qty": 2
+   }
+  ],
+  "ctx": {
+   "now": "2026-12-26T12:00:00+08:00"
+  },
+  "expected": 200
+ },
+ {
+  "name": "指定門市：在指定門市",
+  "promotions": [
+   {
+    "id": "q2_9",
+    "name": "q2_9",
+    "type": "qty_threshold",
+    "active": true,
+    "stackable": false,
+    "channel_online": true,
+    "channel_store": true,
+    "discount_type": "percent",
+    "discount_value": 9,
+    "condition_value": 2,
+    "store_ids": [
+     "S1"
+    ]
+   }
+  ],
+  "items": [
+   {
+    "sku": "X",
+    "name": "商品",
+    "category": "上衣",
+    "tags": [],
+    "price": 1000,
+    "qty": 2
+   }
+  ],
+  "ctx": {
+   "storeId": "S1",
+   "channel": "store"
+  },
+  "expected": 200
+ },
+ {
+  "name": "指定門市：不在指定門市",
+  "promotions": [
+   {
+    "id": "q2_9",
+    "name": "q2_9",
+    "type": "qty_threshold",
+    "active": true,
+    "stackable": false,
+    "channel_online": true,
+    "channel_store": true,
+    "discount_type": "percent",
+    "discount_value": 9,
+    "condition_value": 2,
+    "store_ids": [
+     "S1"
+    ]
+   }
+  ],
+  "items": [
+   {
+    "sku": "X",
+    "name": "商品",
+    "category": "上衣",
+    "tags": [],
+    "price": 1000,
+    "qty": 2
+   }
+  ],
+  "ctx": {
+   "storeId": "S2",
+   "channel": "store"
+  },
+  "expected": 0
+ },
+ {
+  "name": "指定門市：官網不受門市限制",
+  "promotions": [
+   {
+    "id": "q2_9",
+    "name": "q2_9",
+    "type": "qty_threshold",
+    "active": true,
+    "stackable": false,
+    "channel_online": true,
+    "channel_store": true,
+    "discount_type": "percent",
+    "discount_value": 9,
+    "condition_value": 2,
+    "store_ids": [
+     "S1"
+    ]
+   }
+  ],
+  "items": [
+   {
+    "sku": "X",
+    "name": "商品",
+    "category": "上衣",
+    "tags": [],
+    "price": 1000,
+    "qty": 2
+   }
+  ],
+  "ctx": {
+   "channel": "online"
+  },
+  "expected": 200
+ },
+ {
+  "name": "空的門市清單＝全部門市",
+  "promotions": [
+   {
+    "id": "q2_9",
+    "name": "q2_9",
+    "type": "qty_threshold",
+    "active": true,
+    "stackable": false,
+    "channel_online": true,
+    "channel_store": true,
+    "discount_type": "percent",
+    "discount_value": 9,
+    "condition_value": 2,
+    "store_ids": []
+   }
+  ],
+  "items": [
+   {
+    "sku": "X",
+    "name": "商品",
+    "category": "上衣",
+    "tags": [],
+    "price": 1000,
+    "qty": 2
+   }
+  ],
+  "ctx": {
+   "storeId": "S9",
+   "channel": "store"
+  },
+  "expected": 200
+ },
+ {
+  "name": "可疊加100 vs 不可疊加200：取較高",
+  "promotions": [
+   {
+    "id": "st",
+    "name": "st",
+    "type": "spend_threshold",
+    "active": true,
+    "stackable": true,
+    "channel_online": true,
+    "channel_store": true,
+    "discount_type": "amount",
+    "discount_value": 100,
+    "condition_value": 1000
+   },
+   {
+    "id": "q2_9",
+    "name": "q2_9",
+    "type": "qty_threshold",
+    "active": true,
+    "stackable": false,
+    "channel_online": true,
+    "channel_store": true,
+    "discount_type": "percent",
+    "discount_value": 9,
+    "condition_value": 2
+   }
+  ],
+  "items": [
+   {
+    "sku": "X",
+    "name": "商品",
+    "category": "上衣",
+    "tags": [],
+    "price": 1000,
+    "qty": 2
+   }
+  ],
+  "ctx": {},
+  "expected": 200
+ },
+ {
+  "name": "兩個可疊加相加",
+  "promotions": [
+   {
+    "id": "st",
+    "name": "st",
+    "type": "spend_threshold",
+    "active": true,
+    "stackable": true,
+    "channel_online": true,
+    "channel_store": true,
+    "discount_type": "amount",
+    "discount_value": 100,
+    "condition_value": 1000
+   },
+   {
+    "id": "q2_9",
+    "name": "q2_9",
+    "type": "qty_threshold",
+    "active": true,
+    "stackable": true,
+    "channel_online": true,
+    "channel_store": true,
+    "discount_type": "percent",
+    "discount_value": 9,
+    "condition_value": 2
+   }
+  ],
+  "items": [
+   {
+    "sku": "X",
+    "name": "商品",
+    "category": "上衣",
+    "tags": [],
+    "price": 1000,
+    "qty": 2
+   }
+  ],
+  "ctx": {},
+  "expected": 300
+ },
+ {
+  "name": "可疊加加總不超過小計",
+  "promotions": [
+   {
+    "id": "a",
+    "name": "a",
+    "type": "spend_threshold",
+    "active": true,
+    "stackable": true,
+    "channel_online": true,
+    "channel_store": true,
+    "discount_type": "amount",
+    "discount_value": 800,
+    "condition_value": 500
+   },
+   {
+    "id": "b",
+    "name": "b",
+    "type": "spend_threshold",
+    "active": true,
+    "stackable": true,
+    "channel_online": true,
+    "channel_store": true,
+    "discount_type": "amount",
+    "discount_value": 800,
+    "condition_value": 500
+   }
+  ],
+  "items": [
+   {
+    "sku": "X",
+    "name": "商品",
+    "category": "上衣",
+    "tags": [],
+    "price": 1000,
+    "qty": 1
+   }
+  ],
+  "ctx": {},
+  "expected": 1000
+ },
+ {
+  "name": "商品範圍(名稱關鍵字)：2件黃標8折只算範圍內",
+  "promotions": [
+   {
+    "id": "kw",
+    "name": "kw",
+    "type": "qty_threshold",
+    "active": true,
+    "stackable": false,
+    "channel_online": true,
+    "channel_store": true,
+    "discount_type": "percent",
+    "discount_value": 8,
+    "condition_value": 2,
+    "scope": {
+     "include": {
+      "name_keywords": [
+       "黃標"
+      ]
+     }
+    }
+   }
+  ],
+  "items": [
+   {
+    "sku": "X",
+    "name": "黃標 洋裝",
+    "category": "上衣",
+    "tags": [],
+    "price": 1000,
+    "qty": 1
+   },
+   {
+    "sku": "X",
+    "name": "黃標 上衣",
+    "category": "上衣",
+    "tags": [],
+    "price": 500,
+    "qty": 1
+   },
+   {
+    "sku": "X",
+    "name": "一般款",
+    "category": "上衣",
+    "tags": [],
+    "price": 2000,
+    "qty": 1
+   }
+  ],
+  "ctx": {},
+  "expected": 300
+ },
+ {
+  "name": "商品範圍：範圍內只有1件不達標",
+  "promotions": [
+   {
+    "id": "kw",
+    "name": "kw",
+    "type": "qty_threshold",
+    "active": true,
+    "stackable": false,
+    "channel_online": true,
+    "channel_store": true,
+    "discount_type": "percent",
+    "discount_value": 8,
+    "condition_value": 2,
+    "scope": {
+     "include": {
+      "name_keywords": [
+       "黃標"
+      ]
+     }
+    }
+   }
+  ],
+  "items": [
+   {
+    "sku": "X",
+    "name": "黃標 洋裝",
+    "category": "上衣",
+    "tags": [],
+    "price": 1000,
+    "qty": 1
+   },
+   {
+    "sku": "X",
+    "name": "一般款",
+    "category": "上衣",
+    "tags": [],
+    "price": 2000,
+    "qty": 1
+   },
+   {
+    "sku": "X",
+    "name": "一般款2",
+    "category": "上衣",
+    "tags": [],
+    "price": 1500,
+    "qty": 1
+   }
+  ],
+  "ctx": {},
+  "expected": 0
+ },
+ {
+  "name": "商品範圍(分類)：範圍內金額不到門檻",
+  "promotions": [
+   {
+    "id": "c",
+    "name": "c",
+    "type": "spend_threshold",
+    "active": true,
+    "stackable": false,
+    "channel_online": true,
+    "channel_store": true,
+    "discount_type": "amount",
+    "discount_value": 100,
+    "condition_value": 1000,
+    "scope": {
+     "include": {
+      "categories": [
+       "上衣"
+      ]
+     }
+    }
+   }
+  ],
+  "items": [
+   {
+    "sku": "X",
+    "name": "商品",
+    "category": "上衣",
+    "tags": [],
+    "price": 600,
+    "qty": 1
+   },
+   {
+    "sku": "X",
+    "name": "商品",
+    "category": "褲子",
+    "tags": [],
+    "price": 900,
+    "qty": 1
+   }
+  ],
+  "ctx": {},
+  "expected": 0
+ },
+ {
+  "name": "商品範圍(貨號)：貨號A 2件共1600",
+  "promotions": [
+   {
+    "id": "s",
+    "name": "s",
+    "type": "spend_threshold",
+    "active": true,
+    "stackable": false,
+    "channel_online": true,
+    "channel_store": true,
+    "discount_type": "amount",
+    "discount_value": 150,
+    "condition_value": 1500,
+    "scope": {
+     "include": {
+      "skus": [
+       "A"
+      ]
+     }
+    }
+   }
+  ],
+  "items": [
+   {
+    "sku": "A",
+    "name": "商品",
+    "category": "上衣",
+    "tags": [],
+    "price": 800,
+    "qty": 2
+   },
+   {
+    "sku": "B",
+    "name": "商品",
+    "category": "上衣",
+    "tags": [],
+    "price": 100,
+    "qty": 1
+   }
+  ],
+  "ctx": {},
+  "expected": 150
+ },
+ {
+  "name": "商品範圍(標籤)：童裝9折",
+  "promotions": [
+   {
+    "id": "t",
+    "name": "t",
+    "type": "qty_threshold",
+    "active": true,
+    "stackable": false,
+    "channel_online": true,
+    "channel_store": true,
+    "discount_type": "percent",
+    "discount_value": 9,
+    "condition_value": 1,
+    "scope": {
+     "include": {
+      "tags": [
+       "童裝"
+      ]
+     }
+    }
+   }
+  ],
+  "items": [
+   {
+    "sku": "X",
+    "name": "商品",
+    "category": "上衣",
+    "tags": [
+     "童裝"
+    ],
+    "price": 1000,
+    "qty": 1
+   },
+   {
+    "sku": "X",
+    "name": "商品",
+    "category": "上衣",
+    "tags": [
+     "女裝"
+    ],
+    "price": 1000,
+    "qty": 1
+   }
+  ],
+  "ctx": {},
+  "expected": 100
+ },
+ {
+  "name": "商品範圍：排除配件",
+  "promotions": [
+   {
+    "id": "e",
+    "name": "e",
+    "type": "spend_threshold",
+    "active": true,
+    "stackable": false,
+    "channel_online": true,
+    "channel_store": true,
+    "discount_type": "percent",
+    "discount_value": 9,
+    "condition_value": 1000,
+    "scope": {
+     "exclude": {
+      "categories": [
+       "配件"
+      ]
+     }
+    }
+   }
+  ],
+  "items": [
+   {
+    "sku": "X",
+    "name": "商品",
+    "category": "上衣",
+    "tags": [],
+    "price": 1000,
+    "qty": 1
+   },
+   {
+    "sku": "X",
+    "name": "商品",
+    "category": "配件",
+    "tags": [],
+    "price": 3000,
+    "qty": 1
+   }
+  ],
+  "ctx": {},
+  "expected": 100
+ },
+ {
+  "name": "商品範圍：包含女裝、排除零碼",
+  "promotions": [
+   {
+    "id": "ie",
+    "name": "ie",
+    "type": "qty_threshold",
+    "active": true,
+    "stackable": false,
+    "channel_online": true,
+    "channel_store": true,
+    "discount_type": "percent",
+    "discount_value": 9,
+    "condition_value": 1,
+    "scope": {
+     "include": {
+      "tags": [
+       "女裝"
+      ]
+     },
+     "exclude": {
+      "name_keywords": [
+       "零碼"
+      ]
+     }
+    }
+   }
+  ],
+  "items": [
+   {
+    "sku": "X",
+    "name": "商品",
+    "category": "上衣",
+    "tags": [
+     "女裝"
+    ],
+    "price": 1000,
+    "qty": 1
+   },
+   {
+    "sku": "X",
+    "name": "零碼 洋裝",
+    "category": "上衣",
+    "tags": [
+     "女裝"
+    ],
+    "price": 1000,
+    "qty": 1
+   }
+  ],
+  "ctx": {},
+  "expected": 100
+ },
+ {
+  "name": "有範圍但沒有商品明細：沿用整單",
+  "promotions": [
+   {
+    "id": "n",
+    "name": "n",
+    "type": "spend_threshold",
+    "active": true,
+    "stackable": false,
+    "channel_online": true,
+    "channel_store": true,
+    "discount_type": "amount",
+    "discount_value": 100,
+    "condition_value": 1000,
+    "scope": {
+     "include": {
+      "tags": [
+       "童裝"
+      ]
+     }
+    }
+   }
+  ],
+  "items": [],
+  "ctx": {
+   "noItems": true,
+   "subtotal": 2000,
+   "qty": 2
+  },
+  "expected": 100
+ },
+ {
+  "name": "階梯加範圍：童裝2件9折",
+  "promotions": [
+   {
+    "id": "ts",
+    "name": "ts",
+    "type": "qty_tiered",
+    "active": true,
+    "stackable": false,
+    "channel_online": true,
+    "channel_store": true,
+    "tiers": [
+     {
+      "qty": 2,
+      "discount_type": "percent",
+      "discount_value": 9
+     }
+    ],
+    "scope": {
+     "include": {
+      "tags": [
+       "童裝"
+      ]
+     }
+    }
+   }
+  ],
+  "items": [
+   {
+    "sku": "X",
+    "name": "商品",
+    "category": "上衣",
+    "tags": [
+     "童裝"
+    ],
+    "price": 700,
+    "qty": 2
+   },
+   {
+    "sku": "X",
+    "name": "商品",
+    "category": "上衣",
+    "tags": [],
+    "price": 5000,
+    "qty": 1
+   }
+  ],
+  "ctx": {},
+  "expected": 140
+ },
+ {
+  "name": "空的範圍設定＝全館",
+  "promotions": [
+   {
+    "id": "q2_9",
+    "name": "q2_9",
+    "type": "qty_threshold",
+    "active": true,
+    "stackable": false,
+    "channel_online": true,
+    "channel_store": true,
+    "discount_type": "percent",
+    "discount_value": 9,
+    "condition_value": 2,
+    "scope": {}
+   }
+  ],
+  "items": [
+   {
+    "sku": "X",
+    "name": "商品",
+    "category": "上衣",
+    "tags": [],
+    "price": 1000,
+    "qty": 2
+   }
+  ],
+  "ctx": {},
+  "expected": 200
+ },
+ {
+  "name": "範圍活動與整單活動並存取較高(整單500較高)",
+  "promotions": [
+   {
+    "id": "kw",
+    "name": "kw",
+    "type": "qty_threshold",
+    "active": true,
+    "stackable": false,
+    "channel_online": true,
+    "channel_store": true,
+    "discount_type": "percent",
+    "discount_value": 8,
+    "condition_value": 2,
+    "scope": {
+     "include": {
+      "name_keywords": [
+       "黃標"
+      ]
+     }
+    }
+   },
+   {
+    "id": "spend500",
+    "name": "spend500",
+    "type": "spend_threshold",
+    "active": true,
+    "stackable": false,
+    "channel_online": true,
+    "channel_store": true,
+    "discount_type": "amount",
+    "discount_value": 500,
+    "condition_value": 5000
+   }
+  ],
+  "items": [
+   {
+    "sku": "X",
+    "name": "黃標 洋裝",
+    "category": "上衣",
+    "tags": [],
+    "price": 1000,
+    "qty": 1
+   },
+   {
+    "sku": "X",
+    "name": "黃標 上衣",
+    "category": "上衣",
+    "tags": [],
+    "price": 500,
+    "qty": 1
+   },
+   {
+    "sku": "X",
+    "name": "一般款",
+    "category": "上衣",
+    "tags": [],
+    "price": 4000,
+    "qty": 1
+   }
+  ],
+  "ctx": {},
+  "expected": 500
+ },
+ {
+  "name": "範圍活動與整單活動並存(只有範圍活動達標)",
+  "promotions": [
+   {
+    "id": "kw",
+    "name": "kw",
+    "type": "qty_threshold",
+    "active": true,
+    "stackable": false,
+    "channel_online": true,
+    "channel_store": true,
+    "discount_type": "percent",
+    "discount_value": 8,
+    "condition_value": 2,
+    "scope": {
+     "include": {
+      "name_keywords": [
+       "黃標"
+      ]
+     }
+    }
+   },
+   {
+    "id": "spend500",
+    "name": "spend500",
+    "type": "spend_threshold",
+    "active": true,
+    "stackable": false,
+    "channel_online": true,
+    "channel_store": true,
+    "discount_type": "amount",
+    "discount_value": 500,
+    "condition_value": 5000
+   }
+  ],
+  "items": [
+   {
+    "sku": "X",
+    "name": "黃標 洋裝",
+    "category": "上衣",
+    "tags": [],
+    "price": 1000,
+    "qty": 1
+   },
+   {
+    "sku": "X",
+    "name": "黃標 上衣",
+    "category": "上衣",
+    "tags": [],
+    "price": 500,
+    "qty": 1
+   },
+   {
+    "sku": "X",
+    "name": "一般款",
+    "category": "上衣",
+    "tags": [],
+    "price": 2000,
+    "qty": 1
+   }
+  ],
+  "ctx": {},
+  "expected": 300
+ },
+ {
+  "name": "範圍活動：實際單價已扣單品折扣",
+  "promotions": [
+   {
+    "id": "kw",
+    "name": "kw",
+    "type": "qty_threshold",
+    "active": true,
+    "stackable": false,
+    "channel_online": true,
+    "channel_store": true,
+    "discount_type": "percent",
+    "discount_value": 8,
+    "condition_value": 2,
+    "scope": {
+     "include": {
+      "name_keywords": [
+       "黃標"
+      ]
+     }
+    }
+   }
+  ],
+  "items": [
+   {
+    "sku": "X",
+    "name": "黃標 洋裝",
+    "category": "上衣",
+    "tags": [],
+    "price": 700,
+    "qty": 1
+   },
+   {
+    "sku": "X",
+    "name": "黃標 上衣",
+    "category": "上衣",
+    "tags": [],
+    "price": 300,
+    "qty": 1
+   }
+  ],
+  "ctx": {},
+  "expected": 200
+ },
+ {
+  "name": "通路過濾：官網關閉的活動不出現在官網",
+  "promotions": [
+   {
+    "id": "q2_9",
+    "name": "q2_9",
+    "type": "qty_threshold",
+    "active": true,
+    "stackable": false,
+    "channel_online": false,
+    "channel_store": true,
+    "discount_type": "percent",
+    "discount_value": 9,
+    "condition_value": 2
+   }
+  ],
+  "items": [
+   {
+    "sku": "X",
+    "name": "商品",
+    "category": "上衣",
+    "tags": [],
+    "price": 1000,
+    "qty": 2
+   }
+  ],
+  "ctx": {
+   "channel": "online",
+   "filterChannel": true
+  },
+  "expected": 0
+ }
+]

@@ -1,0 +1,115 @@
+// 促銷活動計算共用邏輯（官網 tata-shop 與 ERP POS 兩邊放同一份，測試案例 tests/promoCases.json 也相同）。
+// 修改這支檔案時，兩個專案要一起改，並兩邊都跑 tests/promoCalc.test.mjs，結果必須完全一致。
+//
+// 向下相容：promotions 新欄位 start_date / store_ids / scope 全部可為空，空值＝原本行為
+// （立即生效、全部門市、全館商品）。舊活動不用改，算出來的折扣跟以前一樣。
+//
+// ctx（可省略）：{ items:[{sku,name,category,tags,price,qty}], storeId, channel:"online"|"store", now }
+//   - items：購物車明細。活動有「商品範圍」時，門檻與折扣只算範圍內的商品（price 要用實際單價，已扣單品折扣）
+//   - storeId：POS 目前門市；活動有指定門市時，只在這些門市生效（官網 channel==="online" 不受 store_ids 限制）
+
+const toArr = (v) => (Array.isArray(v) ? v : []);
+
+export function itemMatchesList(item, lst) {
+  const l = lst || {};
+  const skus = toArr(l.skus), cats = toArr(l.categories), tags = toArr(l.tags), kws = toArr(l.name_keywords);
+  if (skus.length && (skus.includes(item.sku) || skus.includes(item.variantSku))) return true;
+  if (cats.length && cats.includes(item.category)) return true;
+  if (tags.length && toArr(item.tags).some((t) => tags.includes(t))) return true;
+  if (kws.length && kws.some((k) => k && String(item.name || "").includes(k))) return true;
+  return false;
+}
+
+function listIsEmpty(l) {
+  const x = l || {};
+  return !toArr(x.skus).length && !toArr(x.categories).length && !toArr(x.tags).length && !toArr(x.name_keywords).length;
+}
+
+export function hasScope(promo) {
+  const s = promo && promo.scope;
+  return !!s && (!listIsEmpty(s.include) || !listIsEmpty(s.exclude));
+}
+
+// 活動範圍內的小計與件數；沒有範圍或沒有明細時，沿用整張單的小計與件數
+export function scopedTotals(promo, subtotal, qty, ctx) {
+  if (!hasScope(promo) || !ctx || !Array.isArray(ctx.items)) return { subtotal, qty };
+  const inc = promo.scope.include, exc = promo.scope.exclude;
+  let s = 0, q = 0;
+  ctx.items.forEach((it) => {
+    const inInclude = listIsEmpty(inc) ? true : itemMatchesList(it, inc);
+    const inExclude = listIsEmpty(exc) ? false : itemMatchesList(it, exc);
+    if (inInclude && !inExclude) {
+      const n = Number(it.qty) || 0;
+      s += (Number(it.price) || 0) * n;
+      q += n;
+    }
+  });
+  return { subtotal: s, qty: q };
+}
+
+// 這個活動「現在、在這個門市／通路」能不能用（啟用、開始與結束時間、指定門市）
+export function promoInWindow(promo, ctx) {
+  if (!promo || !promo.active) return false;
+  const now = ctx && ctx.now ? new Date(ctx.now) : new Date();
+  if (promo.start_date && new Date(promo.start_date) > now) return false;
+  if (promo.expire_date && new Date(promo.expire_date) < now) return false;
+  const stores = toArr(promo.store_ids);
+  if (stores.length && ctx && ctx.channel !== "online" && ctx.storeId != null && !stores.includes(ctx.storeId)) return false;
+  return true;
+}
+
+export function isPromotionEligible(promo, subtotal, qty, ctx) {
+  if (!promoInWindow(promo, ctx)) return false;
+  const t = scopedTotals(promo, subtotal, qty, ctx);
+  if (promo.type === "spend_threshold") return t.subtotal > 0 && t.subtotal >= (promo.condition_value || 0);
+  if (promo.type === "qty_threshold") return t.qty > 0 && t.qty >= (promo.condition_value || 0);
+  if (promo.type === "qty_tiered") return Array.isArray(promo.tiers) && promo.tiers.some((x) => t.qty >= x.qty);
+  return false;
+}
+
+function applyOne(discountType, value, base) {
+  if (discountType === "percent") {
+    // value 是折數（9＝9折）：打完折剩多少，原價減剩餘就是折扣金額
+    const remaining = base * ((value || 10) / 10);
+    return Math.min(Math.round(base - remaining), base);
+  }
+  return Math.min(Math.round(value || 0), base);
+}
+
+export function calcPromotionDiscount(promo, subtotal, qty, ctx) {
+  if (!isPromotionEligible(promo, subtotal, qty, ctx)) return 0;
+  const t = scopedTotals(promo, subtotal, qty, ctx);
+  if (promo.type === "spend_threshold" || promo.type === "qty_threshold") return applyOne(promo.discount_type, promo.discount_value, t.subtotal);
+  if (promo.type === "qty_tiered") {
+    const tier = promo.tiers.filter((x) => t.qty >= x.qty).sort((a, b) => b.qty - a.qty)[0];
+    if (!tier) return 0;
+    return applyOne(tier.discount_type, tier.discount_value, t.subtotal);
+  }
+  return 0;
+}
+
+export function filterByChannel(promotions, channel) {
+  const key = channel === "online" ? "channel_online" : "channel_store";
+  return (promotions || []).filter((p) => p[key] !== false);
+}
+
+// 可疊加的全部加總 vs 不可疊加的取單一最高，兩者取較優；總折扣不超過整張單小計
+export function combinePromotionDiscounts(promotions, subtotal, qty, ctx) {
+  const eligible = (promotions || []).filter((p) => isPromotionEligible(p, subtotal, qty, ctx));
+  const stackableTotal = eligible.filter((p) => p.stackable).reduce((sum, p) => sum + calcPromotionDiscount(p, subtotal, qty, ctx), 0);
+  const nonStackableBest = Math.max(0, ...eligible.filter((p) => !p.stackable).map((p) => calcPromotionDiscount(p, subtotal, qty, ctx)));
+  return Math.min(Math.max(stackableTotal, nonStackableBest), subtotal);
+}
+
+export function getAppliedPromotions(promotions, subtotal, qty, ctx) {
+  const eligible = (promotions || []).filter((p) => isPromotionEligible(p, subtotal, qty, ctx));
+  const stackable = eligible.filter((p) => p.stackable);
+  const stackableTotal = stackable.reduce((sum, p) => sum + calcPromotionDiscount(p, subtotal, qty, ctx), 0);
+  let best = null, bestD = 0;
+  eligible.filter((p) => !p.stackable).forEach((p) => {
+    const d = calcPromotionDiscount(p, subtotal, qty, ctx);
+    if (d > bestD) { best = p; bestD = d; }
+  });
+  if (stackableTotal >= bestD) return stackable.filter((p) => calcPromotionDiscount(p, subtotal, qty, ctx) > 0);
+  return best ? [best] : [];
+}

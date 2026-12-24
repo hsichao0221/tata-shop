@@ -192,8 +192,9 @@ export default function CheckoutPage() {
   const couponDiscount = calcDiscount(totalPrice, validSelectedCoupons);
   // 促銷活動(滿額折/滿件折/階梯折扣)全自動套用，跟優惠券折扣是兩個獨立的折扣來源，直接加總，
   // 但整體折扣不會超過商品小計本身(不會讓應付金額變負數)
-  const promotionDiscount = combinePromotionDiscounts(promotionActivities, totalPrice, totalQty);
-  const appliedPromotions = getAppliedPromotions(promotionActivities, totalPrice, totalQty);
+  const promoCtx = { channel: "online", items: items.map((i) => ({ sku: i.sku, name: i.name, category: i.category, tags: i.tags, price: i.price, qty: i.qty })) };
+  const promotionDiscount = combinePromotionDiscounts(promotionActivities, totalPrice, totalQty, promoCtx);
+  const appliedPromotions = getAppliedPromotions(promotionActivities, totalPrice, totalQty, promoCtx);
   const discountAmount = Math.min(couponDiscount + promotionDiscount, totalPrice);
   const grandTotal = totalPrice + shippingFee - discountAmount;
   const usableCoupons = findUsableCoupons(memberCoupons, totalPrice);

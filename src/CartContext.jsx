@@ -50,6 +50,8 @@ export function CartProvider({ children }) {
           variantName: variantName || "",
           price: product.salePrice || product.price,
           originalPrice: product.price,
+          category: product.category || "",
+          tags: Array.isArray(product.tags) ? product.tags : [],
           image: product.images?.[0] || "",
           qty,
         },
