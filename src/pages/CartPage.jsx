@@ -40,7 +40,7 @@ export default function CartPage() {
       .then((data) => setPromotionActivities(Array.isArray(data) ? data : []))
       .catch(() => {});
   }, []);
-  const promoCtx = { channel: "online", items: items.map((i) => ({ sku: i.sku, name: i.name, category: i.category, tags: i.tags, price: i.price, qty: i.qty })) };
+  const promoCtx = { channel: "online", items: items.map((i) => ({ sku: i.sku, name: i.name, category: i.category, tags: i.tags, price: i.price, qty: i.qty, noDiscount: !!i.noDiscount })) };
   const appliedPromotions = getAppliedPromotions(promotionActivities, totalPrice, totalQty, promoCtx);
   const promotionDiscount = combinePromotionDiscounts(promotionActivities, totalPrice, totalQty, promoCtx);
 

@@ -1317,5 +1317,178 @@
    "filterChannel": true
   },
   "expected": 0
+ },
+ {
+  "name": "不適用折扣：2件裡有1件不適用→只剩1件不達標",
+  "promotions": [
+   {
+    "id": "q2",
+    "name": "q2",
+    "type": "qty_threshold",
+    "active": true,
+    "stackable": false,
+    "channel_online": true,
+    "channel_store": true,
+    "discount_type": "percent",
+    "discount_value": 9,
+    "condition_value": 2
+   }
+  ],
+  "items": [
+   {
+    "sku": "A",
+    "name": "商品",
+    "category": "上衣",
+    "tags": [],
+    "price": 1000,
+    "qty": 1
+   },
+   {
+    "sku": "B",
+    "name": "商品",
+    "category": "上衣",
+    "tags": [],
+    "price": 1000,
+    "qty": 1,
+    "noDiscount": true
+   }
+  ],
+  "ctx": {},
+  "expected": 0
+ },
+ {
+  "name": "不適用折扣：3件裡1件不適用→2件達標只打這2件",
+  "promotions": [
+   {
+    "id": "q2",
+    "name": "q2",
+    "type": "qty_threshold",
+    "active": true,
+    "stackable": false,
+    "channel_online": true,
+    "channel_store": true,
+    "discount_type": "percent",
+    "discount_value": 9,
+    "condition_value": 2
+   }
+  ],
+  "items": [
+   {
+    "sku": "A",
+    "name": "商品",
+    "category": "上衣",
+    "tags": [],
+    "price": 1000,
+    "qty": 1
+   },
+   {
+    "sku": "B",
+    "name": "商品",
+    "category": "上衣",
+    "tags": [],
+    "price": 1000,
+    "qty": 1
+   },
+   {
+    "sku": "C",
+    "name": "商品",
+    "category": "上衣",
+    "tags": [],
+    "price": 1000,
+    "qty": 1,
+    "noDiscount": true
+   }
+  ],
+  "ctx": {},
+  "expected": 200
+ },
+ {
+  "name": "不適用折扣：設定關閉排除(excludeNoDiscount=false)→照算全部",
+  "promotions": [
+   {
+    "id": "q2",
+    "name": "q2",
+    "type": "qty_threshold",
+    "active": true,
+    "stackable": false,
+    "channel_online": true,
+    "channel_store": true,
+    "discount_type": "percent",
+    "discount_value": 9,
+    "condition_value": 2
+   }
+  ],
+  "items": [
+   {
+    "sku": "A",
+    "name": "商品",
+    "category": "上衣",
+    "tags": [],
+    "price": 1000,
+    "qty": 1
+   },
+   {
+    "sku": "B",
+    "name": "商品",
+    "category": "上衣",
+    "tags": [],
+    "price": 1000,
+    "qty": 1,
+    "noDiscount": true
+   }
+  ],
+  "ctx": {
+   "excludeNoDiscount": false
+  },
+  "expected": 200
+ },
+ {
+  "name": "標籤比對不分大小寫",
+  "promotions": [
+   {
+    "id": "q2",
+    "name": "q2",
+    "type": "qty_threshold",
+    "active": true,
+    "stackable": false,
+    "channel_online": true,
+    "channel_store": true,
+    "discount_type": "percent",
+    "discount_value": 9,
+    "condition_value": 2,
+    "scope": {
+     "include": {
+      "tags": [
+       "Sale"
+      ]
+     },
+     "exclude": {}
+    }
+   }
+  ],
+  "items": [
+   {
+    "sku": "A",
+    "name": "商品",
+    "category": "上衣",
+    "tags": [
+     "sale"
+    ],
+    "price": 1000,
+    "qty": 1
+   },
+   {
+    "sku": "B",
+    "name": "商品",
+    "category": "上衣",
+    "tags": [
+     "SALE"
+    ],
+    "price": 1000,
+    "qty": 1
+   }
+  ],
+  "ctx": {},
+  "expected": 200
  }
 ]

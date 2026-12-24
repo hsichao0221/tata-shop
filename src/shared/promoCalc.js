@@ -6,6 +6,8 @@
 //
 // ctx（可省略）：{ items:[{sku,name,category,tags,price,qty}], storeId, channel:"online"|"store", now }
 //   - items：購物車明細。活動有「商品範圍」時，門檻與折扣只算範圍內的商品（price 要用實際單價，已扣單品折扣）
+//   - items 的 noDiscount：商品被標成「不適用折扣」時，門檻與折扣都不計入這個商品（ctx.excludeNoDiscount===false 才會關閉，預設開啟）
+//   - 標籤比對不分大小寫
 //   - storeId：POS 目前門市；活動有指定門市時，只在這些門市生效（官網 channel==="online" 不受 store_ids 限制）
 
 const toArr = (v) => (Array.isArray(v) ? v : []);
@@ -15,7 +17,10 @@ export function itemMatchesList(item, lst) {
   const skus = toArr(l.skus), cats = toArr(l.categories), tags = toArr(l.tags), kws = toArr(l.name_keywords);
   if (skus.length && (skus.includes(item.sku) || skus.includes(item.variantSku))) return true;
   if (cats.length && cats.includes(item.category)) return true;
-  if (tags.length && toArr(item.tags).some((t) => tags.includes(t))) return true;
+  if (tags.length) {
+    const want = tags.map((t) => String(t).trim().toLowerCase());
+    if (toArr(item.tags).some((t) => want.includes(String(t).trim().toLowerCase()))) return true;
+  }
   if (kws.length && kws.some((k) => k && String(item.name || "").includes(k))) return true;
   return false;
 }
@@ -32,10 +37,14 @@ export function hasScope(promo) {
 
 // 活動範圍內的小計與件數；沒有範圍或沒有明細時，沿用整張單的小計與件數
 export function scopedTotals(promo, subtotal, qty, ctx) {
-  if (!hasScope(promo) || !ctx || !Array.isArray(ctx.items)) return { subtotal, qty };
-  const inc = promo.scope.include, exc = promo.scope.exclude;
+  const hasItems = !!ctx && Array.isArray(ctx.items);
+  const skipND = hasItems && ctx.excludeNoDiscount !== false && ctx.items.some((it) => it.noDiscount);
+  if (!hasItems || (!hasScope(promo) && !skipND)) return { subtotal, qty };
+  const sc = promo.scope || {};
+  const inc = sc.include, exc = sc.exclude;
   let s = 0, q = 0;
   ctx.items.forEach((it) => {
+    if (skipND && it.noDiscount) return;
     const inInclude = listIsEmpty(inc) ? true : itemMatchesList(it, inc);
     const inExclude = listIsEmpty(exc) ? false : itemMatchesList(it, exc);
     if (inInclude && !inExclude) {
