@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useCart } from "../CartContext.jsx";
 import { useAuth } from "../AuthContext.jsx";
-import { fetchShippingMethods, SUPABASE_URL, SUPABASE_ANON_KEY, fetchRegistrationSettings, missingRequiredFields, REG_FIELD_LABELS } from "../supabase.js";
+import { fetchShippingMethods, fetchDiscountSettings, SUPABASE_URL, SUPABASE_ANON_KEY, fetchRegistrationSettings, missingRequiredFields, REG_FIELD_LABELS } from "../supabase.js";
 import { resolveValidSelection, canAddCoupon, calcDiscount, findUsableCoupons } from "../couponUtils.js";
 import { combinePromotionDiscounts, getAppliedPromotions } from "../promotionUtils.js";
 
@@ -48,6 +48,8 @@ export default function CheckoutPage() {
 
   // 促銷活動(滿額折/滿件折/階梯式件數折扣)：全自動套用，不用客人手動選
   const [promotionActivities, setPromotionActivities] = useState([]);
+  const [discSettings, setDiscSettings] = useState({ promo: true });
+  useEffect(() => { fetchDiscountSettings().then(setDiscSettings).catch(() => {}); }, []);
 
   // 訂購人/收件資訊：如果有登入會員，姓名/Email會先帶入會員資料，客人仍可自行修改
   const [customerInfo, setCustomerInfo] = useState({
@@ -192,7 +194,7 @@ export default function CheckoutPage() {
   const couponDiscount = calcDiscount(totalPrice, validSelectedCoupons);
   // 促銷活動(滿額折/滿件折/階梯折扣)全自動套用，跟優惠券折扣是兩個獨立的折扣來源，直接加總，
   // 但整體折扣不會超過商品小計本身(不會讓應付金額變負數)
-  const promoCtx = { channel: "online", items: items.map((i) => ({ sku: i.sku, name: i.name, category: i.category, tags: i.tags, price: i.price, qty: i.qty, noDiscount: !!i.noDiscount })) };
+  const promoCtx = { channel: "online", excludeNoDiscount: discSettings.promo, items: items.map((i) => ({ sku: i.sku, name: i.name, category: i.category, tags: i.tags, price: i.price, qty: i.qty, noDiscount: !!i.noDiscount })) };
   const promotionDiscount = combinePromotionDiscounts(promotionActivities, totalPrice, totalQty, promoCtx);
   const appliedPromotions = getAppliedPromotions(promotionActivities, totalPrice, totalQty, promoCtx);
   const discountAmount = Math.min(couponDiscount + promotionDiscount, totalPrice);

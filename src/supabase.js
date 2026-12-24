@@ -25,6 +25,12 @@ async function loadSetting(key) {
   }
 }
 
+// 「不適用折扣」商品要不要被各種折扣排除的設定（ERP 行銷促銷 > 自動折扣設定頁可改）；讀不到就視為都排除
+export async function fetchDiscountSettings() {
+  const v = await loadSetting("shop_discount_settings");
+  return { promo: !(v && v.promo === false), member: !(v && v.member === false) };
+}
+
 // 統計「熱銷排序」用的銷量資料：只抓最近90天內的已成交訂單(type=sale)，
 // 加總每個貨號賣出的件數。限制在90天內是為了避免訂單累積越來越多後，
 // 每次都要抓全部歷史訂單拖慢商品列表頁的載入速度；「熱銷」本來意義上

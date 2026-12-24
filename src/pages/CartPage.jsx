@@ -2,7 +2,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { useState, useEffect } from "react";
 import { useCart } from "../CartContext.jsx";
 import { useAuth } from "../AuthContext.jsx";
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from "../supabase.js";
+import { SUPABASE_URL, SUPABASE_ANON_KEY, fetchDiscountSettings } from "../supabase.js";
 import { findUsableCoupons } from "../couponUtils.js";
 import { combinePromotionDiscounts, getAppliedPromotions } from "../promotionUtils.js";
 
@@ -12,6 +12,8 @@ export default function CartPage() {
   const navigate = useNavigate();
   const [usableCount, setUsableCount] = useState(0);
   const [promotionActivities, setPromotionActivities] = useState([]);
+  const [discSettings, setDiscSettings] = useState({ promo: true });
+  useEffect(() => { fetchDiscountSettings().then(setDiscSettings).catch(() => {}); }, []);
   const totalQty = items.reduce((sum, i) => sum + (i.qty || 0), 0);
 
   // 檢查會員手上有沒有「已達最低消費門檻、還沒使用」的優惠券，主動提示，
@@ -40,7 +42,7 @@ export default function CartPage() {
       .then((data) => setPromotionActivities(Array.isArray(data) ? data : []))
       .catch(() => {});
   }, []);
-  const promoCtx = { channel: "online", items: items.map((i) => ({ sku: i.sku, name: i.name, category: i.category, tags: i.tags, price: i.price, qty: i.qty, noDiscount: !!i.noDiscount })) };
+  const promoCtx = { channel: "online", excludeNoDiscount: discSettings.promo, items: items.map((i) => ({ sku: i.sku, name: i.name, category: i.category, tags: i.tags, price: i.price, qty: i.qty, noDiscount: !!i.noDiscount })) };
   const appliedPromotions = getAppliedPromotions(promotionActivities, totalPrice, totalQty, promoCtx);
   const promotionDiscount = combinePromotionDiscounts(promotionActivities, totalPrice, totalQty, promoCtx);
 
