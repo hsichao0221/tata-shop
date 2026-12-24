@@ -51,7 +51,8 @@ export function CartProvider({ children }) {
           price: product.salePrice || product.price,
           originalPrice: product.price,
           category: product.category || "",
-          tags: Array.isArray(product.tags) ? product.tags : [],
+          // 產品線標籤＋商品自訂的行銷標籤(promoTags)，促銷活動的「商品範圍→標籤」會比對這兩種
+          tags: [...(Array.isArray(product.tags) ? product.tags : []), ...(Array.isArray(product.promoTags) ? product.promoTags : [])],
           image: product.images?.[0] || "",
           qty,
         },
