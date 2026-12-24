@@ -79,10 +79,13 @@ export function isPromotionEligible(promo, subtotal, qty, ctx) {
 function applyOne(discountType, value, base) {
   if (discountType === "percent") {
     // value 是折數（9＝9折）：打完折剩多少，原價減剩餘就是折扣金額
-    const remaining = base * ((value || 10) / 10);
-    return Math.min(Math.round(base - remaining), base);
+    // 折數必須在 0～10 之間；資料填錯（例如 500）時視為無折扣，避免算出負數折扣
+    const v = Number(value) || 10;
+    if (!(v > 0 && v <= 10)) return 0;
+    const remaining = base * (v / 10);
+    return Math.max(0, Math.min(Math.round(base - remaining), base));
   }
-  return Math.min(Math.round(value || 0), base);
+  return Math.max(0, Math.min(Math.round(Number(value) || 0), base));
 }
 
 export function calcPromotionDiscount(promo, subtotal, qty, ctx) {
