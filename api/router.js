@@ -19,6 +19,7 @@ import supabaseConfig from "./_routes/supabase-config.js";
 import payLink from "./_routes/pay-link.js";
 import securityAlert from "./_routes/security-alert.js";
 import seo from "./_routes/seo.js";
+import unsubscribe from "./_routes/unsubscribe.js";
 
 // 白名單：只有這裡列出的名稱才會被執行，路由名稱不會被拿去組檔案路徑。
 const ROUTES = {
@@ -39,6 +40,7 @@ const ROUTES = {
   "pay-link": payLink,
   "security-alert": securityAlert,
   "seo": seo,
+  "unsubscribe": unsubscribe,
 };
 
 function pickRoute(req) {

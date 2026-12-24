@@ -4,6 +4,8 @@
 // Resend API Key，設定在 Vercel 環境變數 RESEND_API_KEY。
 // Resend 申請 API Key 的地方：https://resend.com/api-keys
 
+import { unsubUrl } from "../_unsubToken.js";
+
 function setCors(res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
@@ -45,34 +47,29 @@ export default async function handler(req, res) {
       return;
     }
 
-    // Resend 一次呼叫最多支援 100 位收件人。多人時用bcc隱藏收件人名單(避免會員彼此看到email)，
-    // 但只有1位收件人時(例如測試發送)直接放在to欄位，不用bcc搭配假的to，
-    // 這種寫法在部分收信端(如Gmail)容易被判定成可疑郵件、更容易進垃圾信匣或被直接過濾掉
-    const BATCH = 50;
+    // 每位收件人各寄一封（用 Resend 批次 API，一次最多 100 封），這樣每封信才能帶「專屬的取消訂閱連結」，
+    // 而且收件人之間完全看不到彼此的 Email（比原本用 bcc 更乾淨）。
+    const base = `https://${req.headers["x-forwarded-host"] || req.headers.host}`;
+    const BATCH = 100;
     const results = { sent: 0, failed: 0, errors: [] };
-    for (let i = 0; i < recipients.length; i += BATCH) {
-      const batch = recipients.slice(i, i + BATCH);
+    const list = [...new Set(recipients.map((x) => String(x || "").trim()).filter((x) => x.includes("@")))];
+    for (let i = 0; i < list.length; i += BATCH) {
+      const batch = list.slice(i, i + BATCH);
       try {
-        const payload = batch.length === 1
-          ? {
-              from: `${senderName || "TATA"} <${senderEmail}>`,
-              to: batch,
-              subject,
-              html,
-            }
-          : {
-              from: `${senderName || "TATA"} <${senderEmail}>`,
-              to: [senderEmail], // 主收件人放自己，實際收件人用bcc隱藏，避免會員彼此看到email
-              bcc: batch,
-              subject,
-              html,
-            };
-        const r = await fetch("https://api.resend.com/emails", {
+        const payload = batch.map((to) => {
+          const url = unsubUrl(base, to);
+          const footer = `<div style="margin-top:32px;padding-top:16px;border-top:1px solid #eee;font-size:12px;color:#999;text-align:center;line-height:1.7">你收到這封信，是因為你同意接收 TATA 的優惠通知。<br>不想再收到？<a href="${url}" style="color:#999">取消訂閱</a></div>`;
+          return {
+            from: `${senderName || "TATA"} <${senderEmail}>`,
+            to: [to],
+            subject,
+            html: String(html) + footer,
+            headers: { "List-Unsubscribe": `<${url}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
+          };
+        });
+        const r = await fetch("https://api.resend.com/emails/batch", {
           method: "POST",
-          headers: {
-            Authorization: `Bearer ${apiKey}`,
-            "Content-Type": "application/json",
-          },
+          headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
           body: JSON.stringify(payload),
         });
         const data = await r.json().catch(() => ({}));

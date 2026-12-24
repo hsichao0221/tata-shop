@@ -1,6 +1,10 @@
 {
   "rewrites": [
     {
+      "source": "/api/unsubscribe",
+      "destination": "/api/router?route=unsubscribe"
+    },
+    {
       "source": "/api/fx-rate",
       "destination": "/api/router?route=fx-rate"
     },
