@@ -12,9 +12,36 @@
 
 const toArr = (v) => (Array.isArray(v) ? v : []);
 
+// 商品群組：規則可選「符合全部／符合任一」，另有獨立「排除」規則（符合排除就一律不算）
+// 規則 {t, v}：tag 標籤是／notTag 標籤不是／cat 分類是／line 產品線(女裝、童裝，比對 tags)／price_gt 價格大於／price_lt 價格小於／name 名稱包含
+// 價格優先用 item.listPrice(原價)，沒有就用 item.price
+function ruleHit(item, r) {
+  const v = r && r.v;
+  const tags = toArr(item.tags).map((t) => String(t).trim().toLowerCase());
+  const price = Number(item.listPrice != null ? item.listPrice : item.price) || 0;
+  switch (r && r.t) {
+    case "tag": return tags.includes(String(v).trim().toLowerCase());
+    case "notTag": return !tags.includes(String(v).trim().toLowerCase());
+    case "line": return tags.includes(String(v).trim().toLowerCase());
+    case "cat": return item.category === v;
+    case "price_gt": return price > Number(v);
+    case "price_lt": return price < Number(v);
+    case "name": return !!v && String(item.name || "").includes(v);
+    default: return false;
+  }
+}
+export function matchGroup(item, g) {
+  if (!g) return false;
+  const rules = toArr(g.rules).filter((r) => r && r.v !== "" && r.v != null);
+  if (!rules.length) return false;
+  const exc = toArr(g.exclude).filter((r) => r && r.v !== "" && r.v != null);
+  if (exc.some((r) => ruleHit(item, r))) return false;
+  return g.mode === "all" ? rules.every((r) => ruleHit(item, r)) : rules.some((r) => ruleHit(item, r));
+}
+
 export function itemMatchesList(item, lst) {
   const l = lst || {};
-  const skus = toArr(l.skus), cats = toArr(l.categories), tags = toArr(l.tags), kws = toArr(l.name_keywords);
+  const skus = toArr(l.skus), cats = toArr(l.categories), tags = toArr(l.tags), kws = toArr(l.name_keywords), groups = toArr(l.groups);
   if (skus.length && (skus.includes(item.sku) || skus.includes(item.variantSku))) return true;
   if (cats.length && cats.includes(item.category)) return true;
   if (tags.length) {
@@ -22,12 +49,13 @@ export function itemMatchesList(item, lst) {
     if (toArr(item.tags).some((t) => want.includes(String(t).trim().toLowerCase()))) return true;
   }
   if (kws.length && kws.some((k) => k && String(item.name || "").includes(k))) return true;
+  if (groups.length && groups.some((g) => matchGroup(item, g))) return true;
   return false;
 }
 
 function listIsEmpty(l) {
   const x = l || {};
-  return !toArr(x.skus).length && !toArr(x.categories).length && !toArr(x.tags).length && !toArr(x.name_keywords).length;
+  return !toArr(x.skus).length && !toArr(x.categories).length && !toArr(x.tags).length && !toArr(x.name_keywords).length && !toArr(x.groups).length;
 }
 
 export function hasScope(promo) {
