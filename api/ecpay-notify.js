@@ -119,6 +119,19 @@ export default async function handler(req, res) {
       const order = orderRows?.[0];
       const isFirstTimeConfirm = order && order.type === "pending";
 
+      // 綠界官方規範：SimulatePaid=1 代表是「模擬付款」，不會真的撥款，不可出貨／不可轉成正式訂單。
+      if (String(data.SimulatePaid || "") === "1") {
+        console.warn("ECPay 模擬付款通知，不更新訂單:", data.MerchantTradeNo);
+        res.status(200).send("1|OK");
+        return;
+      }
+      // 金額核對：綠界回傳的 TradeAmt 必須等於我們這筆訂單的應收金額，不符就不轉成已付款（避免金額被竄改或對錯單）
+      if (order && data.TradeAmt !== undefined && Math.round(Number(data.TradeAmt)) !== Math.round(Number(order.total))) {
+        console.error("ECPay 付款金額與訂單金額不符，未轉為已付款:", data.MerchantTradeNo, data.TradeAmt, order.total);
+        res.status(200).send("1|OK");
+        return;
+      }
+
       const updateRes = await fetch(
         `${SUPABASE_URL}/rest/v1/pos_orders?id=eq.${data.MerchantTradeNo}`,
         {
