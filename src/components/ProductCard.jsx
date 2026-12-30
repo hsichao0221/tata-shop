@@ -17,7 +17,7 @@ export default function ProductCard({ product }) {
       >
         <div
           style={{
-            aspectRatio: "3/4",
+            aspectRatio: "1/1",
             background: "#f5f5f5",
             display: "flex",
             alignItems: "center",
