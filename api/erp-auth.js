@@ -764,13 +764,14 @@ export default async function handler(req, res) {
     try {
       if (!dev || typeof dev !== "object" || !dev.id || !dev.secret) return { status: "none", id: null };
       if (!UUID_RE.test(String(dev.id)) || String(dev.secret).length < 32 || String(dev.secret).length > 128) return { status: "bad", id: null };
-      const r = await sbFetch(`/pos_devices?id=eq.${encodeURIComponent(String(dev.id))}&select=id,store_id,secret_hash,revoked_at`);
+      const r = await sbFetch(`/pos_devices?id=eq.${encodeURIComponent(String(dev.id))}&select=id,store_id,secret_hash,revoked_at,expires_at`);
       const rows = r.ok ? await r.json() : [];
       const d = Array.isArray(rows) ? rows[0] : null;
       if (!d) return { status: "bad", id: null };
       const a = Buffer.from(sha256(dev.secret)), b = Buffer.from(String(d.secret_hash));
       if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return { status: "bad", id: null };
       if (d.revoked_at) return { status: "revoked", id: d.id };
+      if (d.expires_at && new Date(d.expires_at).getTime() < Date.now()) return { status: "expired", id: d.id };
       if (storeId && d.store_id !== storeId && d.store_id !== "all") return { status: "wrong_store", id: d.id };
       return { status: "ok", id: d.id };
     } catch (e) { return { status: "none", id: null }; }
@@ -789,12 +790,14 @@ export default async function handler(req, res) {
     try {
       const me = await authSession(true); if (!me) return;
       const { storeId, label } = req.body || {};
+      const vh = Number((req.body || {}).validHours);
+      const validHours = Number.isFinite(vh) && vh >= 1 && vh <= 72 ? Math.round(vh) : null; // 臨時裝置：最長72小時
       if (!storeId || typeof storeId !== "string" || storeId.length > 40) { res.status(400).json({ error: "請選擇門市" }); return; }
       const ALPHA = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
       let code = ""; for (let i = 0; i < 8; i++) code += ALPHA[crypto.randomInt(ALPHA.length)];
       await sbFetch(`/device_enroll_codes?expires_at=lt.${encodeURIComponent(new Date(Date.now() - 86400000).toISOString())}`, { method: "DELETE", headers: { Prefer: "return=minimal" } }).catch(() => {});
       const ins = await sbFetch(`/device_enroll_codes`, { method: "POST", headers: { Prefer: "return=minimal" },
-        body: JSON.stringify([{ code_hash: sha256(code), store_id: storeId, label: String(label || "").slice(0, 40) || null, created_by: me.name || me.id, expires_at: new Date(Date.now() + 10 * 60 * 1000).toISOString() }]) });
+        body: JSON.stringify([{ code_hash: sha256(code), store_id: storeId, label: String(label || "").slice(0, 40) || null, created_by: me.name || me.id, expires_at: new Date(Date.now() + 10 * 60 * 1000).toISOString(), valid_hours: validHours }]) });
       if (!ins.ok) { res.status(500).json({ error: "產生登記碼失敗" }); return; }
       res.status(200).json({ success: true, code, expiresInMin: 10 });
     } catch (e) { console.error("device-code-create error:", e); res.status(500).json({ error: "產生登記碼失敗" }); }
@@ -822,10 +825,11 @@ export default async function handler(req, res) {
       const browser = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /Chrome\/|CriOS/.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "其他";
       const ipRaw = String((req.headers && (req.headers["x-forwarded-for"] || "")) || "").split(",")[0].trim();
       const ins = await sbFetch(`/pos_devices`, { method: "POST", headers: { Prefer: "return=minimal" },
-        body: JSON.stringify([{ id, store_id: c.store_id, label: c.label, secret_hash: sha256(secret), created_by: c.created_by, last_seen_at: nowIso, last_ip_net: netOf(ipRaw), last_os: os, last_browser: browser }]) });
+        body: JSON.stringify([{ id, store_id: c.store_id, label: c.label, secret_hash: sha256(secret), created_by: c.created_by, last_seen_at: nowIso, last_ip_net: netOf(ipRaw), last_os: os, last_browser: browser,
+          expires_at: c.valid_hours ? new Date(Date.now() + c.valid_hours * 3600000).toISOString() : null }]) });
       if (!ins.ok) { res.status(500).json({ error: "登記失敗，請重新產生登記碼" }); return; }
       await rlClear(rlE);
-      res.status(200).json({ success: true, deviceId: id, secret, storeId: c.store_id, label: c.label || "" });
+      res.status(200).json({ success: true, deviceId: id, secret, storeId: c.store_id, label: c.label || "", expiresAt: c.valid_hours ? new Date(Date.now() + c.valid_hours * 3600000).toISOString() : null });
     } catch (e) { console.error("device-enroll error:", e); res.status(500).json({ error: "登記失敗" }); }
     return;
   }
@@ -834,7 +838,7 @@ export default async function handler(req, res) {
   if (action === "device-list") {
     try {
       const me = await authSession(true); if (!me) return;
-      const r = await sbFetch(`/pos_devices?select=id,store_id,label,created_at,created_by,last_seen_at,last_ip_net,last_os,last_browser,revoked_at,revoked_by&order=created_at.desc&limit=200`);
+      const r = await sbFetch(`/pos_devices?select=id,store_id,label,created_at,created_by,last_seen_at,last_ip_net,last_os,last_browser,revoked_at,revoked_by,expires_at&order=created_at.desc&limit=200`);
       const rows = r.ok ? await r.json() : [];
       res.status(200).json({ success: true, devices: Array.isArray(rows) ? rows : [], mode: await devicePolicyMode() });
     } catch (e) { console.error("device-list error:", e); res.status(500).json({ error: "讀取裝置清單失敗" }); }
