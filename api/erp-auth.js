@@ -173,7 +173,7 @@ export default async function handler(req, res) {
     const p = ip.split(".");
     return p.length === 4 ? p[0] + "." + p[1] + "." + p[2] + ".0/24" : null;
   };
-  async function logLogin(kind, ok, u, storeId, note) {
+  async function logLogin(kind, ok, u, storeId, note, dev) {
     try {
       const ua = String((req.headers && req.headers["user-agent"]) || "");
       const os = /iPhone|iPad|iPod/.test(ua) ? "iOS" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Macintosh|Mac OS X/.test(ua) ? "macOS" : /Linux/.test(ua) ? "Linux" : "其他";
@@ -185,6 +185,7 @@ export default async function handler(req, res) {
         body: JSON.stringify([{
           kind, ok: !!ok, user_id: u && u.id ? String(u.id).slice(0, 60) : null, user_name: u && u.name ? String(u.name).slice(0, 60) : null,
           store_id: storeId ? String(storeId).slice(0, 40) : null, ip_net: netOf(ipRaw), os, mobile, browser, note: note ? String(note).slice(0, 60) : null,
+          device_id: dev && dev.id ? String(dev.id).slice(0, 60) : null, device_status: dev && dev.status ? String(dev.status).slice(0, 20) : null,
         }]),
       });
     } catch (e) { /* 紀錄寫不進去不能讓登入壞掉 */ }
@@ -747,6 +748,133 @@ export default async function handler(req, res) {
   }
 
   // POS選人畫面用：只回傳啟用中、有設PIN的店員姓名與門市，不含PIN
+  // ── 裝置登記(門市平板)：只有登記過的裝置才算「公司裝置」。預設模式 log=只記錄不擋人；enforce=未登記裝置不能用PIN登入。
+  // 登記碼與裝置金鑰只存SHA-256雜湊；登記碼10分鐘有效、只能用一次；表格只有伺服器(service role)能讀寫。
+  const sha256 = (x) => crypto.createHash("sha256").update(String(x)).digest("hex");
+  const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  async function devicePolicyMode() {
+    try {
+      const r = await sbFetch(`/erp_settings?key=eq.device_policy&select=value`);
+      const j = r.ok ? await r.json() : [];
+      return j && j[0] && j[0].value && j[0].value.mode === "enforce" ? "enforce" : "log";
+    } catch (e) { return "log"; }
+  }
+  // 檢查請求帶來的裝置憑證：回傳 {status:'ok'|'none'|'revoked'|'wrong_store'|'bad', id}
+  async function checkDevice(dev, storeId) {
+    try {
+      if (!dev || typeof dev !== "object" || !dev.id || !dev.secret) return { status: "none", id: null };
+      if (!UUID_RE.test(String(dev.id)) || String(dev.secret).length < 32 || String(dev.secret).length > 128) return { status: "bad", id: null };
+      const r = await sbFetch(`/pos_devices?id=eq.${encodeURIComponent(String(dev.id))}&select=id,store_id,secret_hash,revoked_at`);
+      const rows = r.ok ? await r.json() : [];
+      const d = Array.isArray(rows) ? rows[0] : null;
+      if (!d) return { status: "bad", id: null };
+      const a = Buffer.from(sha256(dev.secret)), b = Buffer.from(String(d.secret_hash));
+      if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return { status: "bad", id: null };
+      if (d.revoked_at) return { status: "revoked", id: d.id };
+      if (storeId && d.store_id !== storeId && d.store_id !== "all") return { status: "wrong_store", id: d.id };
+      return { status: "ok", id: d.id };
+    } catch (e) { return { status: "none", id: null }; }
+  }
+  function touchDevice(id) {
+    const ua = String((req.headers && req.headers["user-agent"]) || "");
+    const os = /iPhone|iPad|iPod/.test(ua) ? "iOS" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Macintosh|Mac OS X/.test(ua) ? "macOS" : "其他";
+    const browser = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /Chrome\/|CriOS/.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "其他";
+    const ipRaw = String((req.headers && (req.headers["x-forwarded-for"] || "")) || "").split(",")[0].trim();
+    sbFetch(`/pos_devices?id=eq.${encodeURIComponent(id)}`, { method: "PATCH", headers: { Prefer: "return=minimal" },
+      body: JSON.stringify({ last_seen_at: new Date().toISOString(), last_ip_net: netOf(ipRaw), last_os: os, last_browser: browser }) }).catch(() => {});
+  }
+
+  // 管理員產生登記碼(10分鐘、一次性)
+  if (action === "device-code-create") {
+    try {
+      const me = await authSession(true); if (!me) return;
+      const { storeId, label } = req.body || {};
+      if (!storeId || typeof storeId !== "string" || storeId.length > 40) { res.status(400).json({ error: "請選擇門市" }); return; }
+      const ALPHA = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+      let code = ""; for (let i = 0; i < 8; i++) code += ALPHA[crypto.randomInt(ALPHA.length)];
+      await sbFetch(`/device_enroll_codes?expires_at=lt.${encodeURIComponent(new Date(Date.now() - 86400000).toISOString())}`, { method: "DELETE", headers: { Prefer: "return=minimal" } }).catch(() => {});
+      const ins = await sbFetch(`/device_enroll_codes`, { method: "POST", headers: { Prefer: "return=minimal" },
+        body: JSON.stringify([{ code_hash: sha256(code), store_id: storeId, label: String(label || "").slice(0, 40) || null, created_by: me.name || me.id, expires_at: new Date(Date.now() + 10 * 60 * 1000).toISOString() }]) });
+      if (!ins.ok) { res.status(500).json({ error: "產生登記碼失敗" }); return; }
+      res.status(200).json({ success: true, code, expiresInMin: 10 });
+    } catch (e) { console.error("device-code-create error:", e); res.status(500).json({ error: "產生登記碼失敗" }); }
+    return;
+  }
+
+  // 平板輸入登記碼 → 取得這台裝置專屬金鑰(明文只回傳這一次)
+  if (action === "device-enroll") {
+    try {
+      const rlE = "devenroll:" + clientIp;
+      if (await rlLocked(rlE, 6)) { res.status(429).json({ error: "嘗試次數過多，請稍後再試" }); return; }
+      const code = String((req.body || {}).code || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+      if (code.length !== 8) { await rlFail(rlE); res.status(200).json({ success: false, error: "登記碼不正確" }); return; }
+      const nowIso = new Date().toISOString();
+      // 一次性：用 used_at is null 當條件更新，同一組碼只有第一個請求會拿到資料
+      const claim = await sbFetch(`/device_enroll_codes?code_hash=eq.${sha256(code)}&used_at=is.null&expires_at=gt.${encodeURIComponent(nowIso)}`,
+        { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify({ used_at: nowIso }) });
+      const rows = claim.ok ? await claim.json() : [];
+      if (!Array.isArray(rows) || rows.length !== 1) { await rlFail(rlE); res.status(200).json({ success: false, error: "登記碼不正確或已過期" }); return; }
+      const c = rows[0];
+      const id = crypto.randomUUID();
+      const secret = crypto.randomBytes(32).toString("hex");
+      const ua = String((req.headers && req.headers["user-agent"]) || "");
+      const os = /iPhone|iPad|iPod/.test(ua) ? "iOS" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Macintosh|Mac OS X/.test(ua) ? "macOS" : "其他";
+      const browser = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /Chrome\/|CriOS/.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "其他";
+      const ipRaw = String((req.headers && (req.headers["x-forwarded-for"] || "")) || "").split(",")[0].trim();
+      const ins = await sbFetch(`/pos_devices`, { method: "POST", headers: { Prefer: "return=minimal" },
+        body: JSON.stringify([{ id, store_id: c.store_id, label: c.label, secret_hash: sha256(secret), created_by: c.created_by, last_seen_at: nowIso, last_ip_net: netOf(ipRaw), last_os: os, last_browser: browser }]) });
+      if (!ins.ok) { res.status(500).json({ error: "登記失敗，請重新產生登記碼" }); return; }
+      await rlClear(rlE);
+      res.status(200).json({ success: true, deviceId: id, secret, storeId: c.store_id, label: c.label || "" });
+    } catch (e) { console.error("device-enroll error:", e); res.status(500).json({ error: "登記失敗" }); }
+    return;
+  }
+
+  // 管理員：裝置清單(不含金鑰雜湊)＋目前模式
+  if (action === "device-list") {
+    try {
+      const me = await authSession(true); if (!me) return;
+      const r = await sbFetch(`/pos_devices?select=id,store_id,label,created_at,created_by,last_seen_at,last_ip_net,last_os,last_browser,revoked_at,revoked_by&order=created_at.desc&limit=200`);
+      const rows = r.ok ? await r.json() : [];
+      res.status(200).json({ success: true, devices: Array.isArray(rows) ? rows : [], mode: await devicePolicyMode() });
+    } catch (e) { console.error("device-list error:", e); res.status(500).json({ error: "讀取裝置清單失敗" }); }
+    return;
+  }
+
+  // 管理員：撤銷裝置(標記撤銷，不刪除；撤銷後該裝置立即視為未登記)
+  if (action === "device-revoke") {
+    try {
+      const me = await authSession(true); if (!me) return;
+      const id = String((req.body || {}).id || "");
+      if (!UUID_RE.test(id)) { res.status(400).json({ error: "裝置編號不正確" }); return; }
+      const r = await sbFetch(`/pos_devices?id=eq.${encodeURIComponent(id)}&revoked_at=is.null`, { method: "PATCH", headers: { Prefer: "return=minimal" },
+        body: JSON.stringify({ revoked_at: new Date().toISOString(), revoked_by: me.name || me.id }) });
+      if (!r.ok) { res.status(500).json({ error: "撤銷失敗" }); return; }
+      res.status(200).json({ success: true });
+    } catch (e) { console.error("device-revoke error:", e); res.status(500).json({ error: "撤銷失敗" }); }
+    return;
+  }
+
+  // 管理員：切換模式 log(只記錄) / enforce(強制)
+  if (action === "device-policy-set") {
+    try {
+      const me = await authSession(true); if (!me) return;
+      const mode = (req.body || {}).mode === "enforce" ? "enforce" : "log";
+      const r = await sbFetch(`/erp_settings?on_conflict=key`, { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+        body: JSON.stringify([{ key: "device_policy", value: { mode, by: me.name || me.id, at: new Date().toISOString() } }]) });
+      if (!r.ok) { res.status(500).json({ error: "設定失敗" }); return; }
+      res.status(200).json({ success: true, mode });
+    } catch (e) { console.error("device-policy-set error:", e); res.status(500).json({ error: "設定失敗" }); }
+    return;
+  }
+
+  // 平板開機時問：這台裝置還有效嗎(只回有效/無效，不洩漏其他資訊)
+  if (action === "device-status") {
+    const d = await checkDevice((req.body || {}).device, null);
+    res.status(200).json({ success: true, status: d.status });
+    return;
+  }
+
   if (action === "pos-staff") {
     try {
       const r = await sbFetch(`/pos_users?active=eq.true&select=id,name,pin,store_id,role`);
@@ -791,9 +919,23 @@ export default async function handler(req, res) {
         const m = pinMatches(u.pin, String(pin), u.id);
         if (m.ok) { matched = u; upgrade = !!m.upgrade; break; }
       }
+      // 裝置檢查：enforce 模式下，未登記/已撤銷/不是這家店的裝置不能用PIN登入(即使PIN正確)
+      let devChk = { status: "none", id: null };
+      if (action === "pin-login") {
+        devChk = await checkDevice((req.body || {}).device, storeId ? String(storeId).slice(0, 40) : null);
+      }
       if (!matched) { await rlFail(rlSubj); await rlFail(rlIp); await rlFail(rlDay, DAY_MS); if (action === "pin-login") await logLogin("pin", false, userId ? { id: userId } : null, storeId, "PIN錯誤"); res.status(200).json({ success: false, error: "PIN錯誤" }); return; }
       if (userId) await rlClear(rlSubj);
-      if (action === "pin-login") await logLogin("pin", true, matched, storeId, null);
+      if (action === "pin-login") {
+        const dmode = await devicePolicyMode();
+        if (dmode === "enforce" && devChk.status !== "ok") {
+          await logLogin("pin", false, matched, storeId, "未登記裝置被擋", devChk);
+          res.status(403).json({ success: false, deviceBlocked: true, error: "這台裝置尚未登記，無法登入。請聯絡管理員登記這台裝置" });
+          return;
+        }
+        await logLogin("pin", true, matched, storeId, devChk.status === "ok" ? null : "未登記裝置", devChk);
+        if (devChk.status === "ok") touchDevice(devChk.id);
+      }
       if (upgrade) {
         sbFetch(`/pos_users?id=eq.${encodeURIComponent(matched.id)}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ pin: hashPinLegacy(String(pin), matched.id) }) }).catch(() => {});
       }
