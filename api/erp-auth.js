@@ -166,6 +166,29 @@ export default async function handler(req, res) {
   }
 
   const { action } = req.body || {};
+  // ── 登入紀錄：只存遮罩後的網路位置與裝置類型(不存密碼、PIN、完整IP、完整User-Agent)；寫入失敗不影響登入 ──
+  const netOf = (ip) => {
+    if (!ip || ip === "unknown") return null;
+    if (ip.includes(":")) return ip.split(":").slice(0, 3).join(":") + "::/48";
+    const p = ip.split(".");
+    return p.length === 4 ? p[0] + "." + p[1] + "." + p[2] + ".0/24" : null;
+  };
+  async function logLogin(kind, ok, u, storeId, note) {
+    try {
+      const ua = String((req.headers && req.headers["user-agent"]) || "");
+      const os = /iPhone|iPad|iPod/.test(ua) ? "iOS" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Macintosh|Mac OS X/.test(ua) ? "macOS" : /Linux/.test(ua) ? "Linux" : "其他";
+      const browser = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /Chrome\/|CriOS/.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "其他";
+      const mobile = /iPhone|iPod|Android.*Mobile/.test(ua);
+      const ipRaw = String((req.headers && (req.headers["x-forwarded-for"] || "")) || "").split(",")[0].trim();
+      await sbFetch(`/login_logs`, {
+        method: "POST", headers: { Prefer: "return=minimal" },
+        body: JSON.stringify([{
+          kind, ok: !!ok, user_id: u && u.id ? String(u.id).slice(0, 60) : null, user_name: u && u.name ? String(u.name).slice(0, 60) : null,
+          store_id: storeId ? String(storeId).slice(0, 40) : null, ip_net: netOf(ipRaw), os, mobile, browser, note: note ? String(note).slice(0, 60) : null,
+        }]),
+      });
+    } catch (e) { /* 紀錄寫不進去不能讓登入壞掉 */ }
+  }
   const clientIp = String((req.headers && (req.headers["x-forwarded-for"] || "")) || "").split(",")[0].trim() || "unknown";
 
   // ── 次數限制(存在資料庫，不是伺服器記憶體)：無伺服器環境每個實例各記各的，攻擊者換實例就歸零，
@@ -491,6 +514,7 @@ export default async function handler(req, res) {
 
       if (!u || !u.active) {
         await rlFail(lkEmail); await rlFail(lkIp);
+        await logLogin("password", false, null, null, "帳號不存在或已停用");
         res.status(200).json({ success: false, error: "帳號或密碼錯誤" });
         return;
       }
@@ -513,6 +537,7 @@ export default async function handler(req, res) {
 
       if (!passOk) {
         await rlFail(lkEmail); await rlFail(lkIp);
+        await logLogin("password", false, u, null, "密碼錯誤");
         res.status(200).json({ success: false, error: "帳號或密碼錯誤" });
         return;
       }
@@ -538,6 +563,7 @@ export default async function handler(req, res) {
           res.status(200).json({ success: true, needTotp: true, ticket: signPayload({ p: "totp", uid: u.id, exp: Date.now() + TICKET_TTL_MS }) });
           return;
         }
+        await logLogin("password", true, u, null, null);
         res.status(200).json({ success: true, user: toSafeUser(u), session: signPayload({ p: "session", uid: u.id, exp: Date.now() + SESSION_TTL_MS }), dbToken: mintDbToken(u) });
         return;
       }
@@ -574,10 +600,12 @@ export default async function handler(req, res) {
       if (!u || !u.active || !u.totp_secret) { res.status(200).json({ success: false, error: "驗證失敗，請重新登入" }); return; }
       if (!verifyTotpServer(u.totp_secret, String(code || ""))) {
         await rlFail("totp:" + t.uid);
+        await logLogin("totp", false, u, null, "驗證碼錯誤");
         res.status(200).json({ success: false, error: "驗證碼錯誤，請重試" });
         return;
       }
       await rlClear("totp:" + t.uid);
+      await logLogin("totp", true, u, null, null);
       res.status(200).json({ success: true, user: toSafeUser(u), session: signPayload({ p: "session", uid: u.id, exp: Date.now() + SESSION_TTL_MS }), dbToken: mintDbToken(u) });
     } catch (e) { console.error("verify-totp error:", e); res.status(500).json({ error: "驗證時發生錯誤" }); }
     return;
@@ -763,8 +791,9 @@ export default async function handler(req, res) {
         const m = pinMatches(u.pin, String(pin), u.id);
         if (m.ok) { matched = u; upgrade = !!m.upgrade; break; }
       }
-      if (!matched) { await rlFail(rlSubj); await rlFail(rlIp); await rlFail(rlDay, DAY_MS); res.status(200).json({ success: false, error: "PIN錯誤" }); return; }
+      if (!matched) { await rlFail(rlSubj); await rlFail(rlIp); await rlFail(rlDay, DAY_MS); if (action === "pin-login") await logLogin("pin", false, userId ? { id: userId } : null, storeId, "PIN錯誤"); res.status(200).json({ success: false, error: "PIN錯誤" }); return; }
       if (userId) await rlClear(rlSubj);
+      if (action === "pin-login") await logLogin("pin", true, matched, storeId, null);
       if (upgrade) {
         sbFetch(`/pos_users?id=eq.${encodeURIComponent(matched.id)}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ pin: hashPinLegacy(String(pin), matched.id) }) }).catch(() => {});
       }
