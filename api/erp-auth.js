@@ -952,5 +952,31 @@ export default async function handler(req, res) {
     return;
   }
 
+  // POS 鎖定畫面解鎖：用目前登入的 POS 憑證確認是「同一個人」輸入自己的 PIN。不發新憑證，只回成功/失敗；
+  // 錯誤次數沿用 PIN 登入的限制(同一人 15 分鐘 8 次、每日 40 次)，超過就要求重新登入。
+  if (action === "pin-unlock") {
+    try {
+      const sess = verifyPayload((req.body || {}).session, "session");
+      if (!sess) { res.status(401).json({ success: false, error: "登入已逾時，請重新登入" }); return; }
+      const pin = String((req.body || {}).pin || "");
+      if (!/^\d{6}$/.test(pin)) { res.status(200).json({ success: false, error: "PIN格式錯誤" }); return; }
+      const rlSubj = "pin:u:" + sess.uid, rlDay = "pind:u:" + sess.uid, rlIp = "pinip:" + clientIp;
+      const DAY_MS = 24 * 60 * 60 * 1000;
+      if (await rlLocked(rlDay, 40)) { res.status(429).json({ success: false, error: "今天嘗試次數過多，已暫時鎖定，請重新登入" }); return; }
+      if (await rlLocked(rlSubj, 8) || await rlLocked(rlIp, 60)) { res.status(429).json({ success: false, error: "嘗試次數過多，請稍後再試" }); return; }
+      const u = await getUserById(sess.uid);
+      if (!u || !u.active || !u.pin) { res.status(401).json({ success: false, error: "帳號已停用，請重新登入" }); return; }
+      const m = pinMatches(u.pin, pin, u.id);
+      if (!m.ok) {
+        await rlFail(rlSubj); await rlFail(rlIp); await rlFail(rlDay, DAY_MS);
+        await logLogin("pin", false, u, null, "解鎖PIN錯誤");
+        res.status(200).json({ success: false, error: "PIN錯誤" }); return;
+      }
+      await rlClear(rlSubj);
+      res.status(200).json({ success: true });
+    } catch (e) { console.error("pin-unlock error:", e); res.status(500).json({ error: "解鎖時發生錯誤" }); }
+    return;
+  }
+
   res.status(400).json({ error: "請提供正確的action參數" });
 }
