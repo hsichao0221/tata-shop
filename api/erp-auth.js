@@ -65,13 +65,24 @@ function verifyPayload(token, purpose) {
 // 資料庫的存取政策(RLS)之後會依這個宣告放行，取代過去「拿公開金鑰就能讀寫全部」的作法。
 // 需要在Vercel設定環境變數SUPABASE_JWT_SECRET(Supabase → Project Settings → API → JWT Secret)；
 // 沒設定時不簽發(回傳undefined)，前端會維持原本的作法，不會壞掉。
-function mintDbToken(u, ttlMs = SESSION_TTL_MS, posScope = false) {
+// POS(PIN)憑證帶「可讀哪些門市」：資料庫用它限制訂單/發票只能讀寫自己門市。
+// 帳號有「all」→ ["all"]；否則是登入時選的那家店(必須在帳號可用門市內)；沒帶登入門市(舊版畫面)就用帳號全部門市。
+function storesClaim(u, selStore) {
+  let l = u && u.store_id;
+  if (typeof l === "string") { try { const j = JSON.parse(l); l = Array.isArray(j) ? j : [l]; } catch (e) { l = [l]; } }
+  if (!Array.isArray(l)) l = [];
+  l = l.map(x => String(x).slice(0, 40)).filter(Boolean).slice(0, 30);
+  if (l.includes("all")) return ["all"];
+  if (selStore && l.includes(String(selStore))) return [String(selStore)];
+  return l;
+}
+function mintDbToken(u, ttlMs = SESSION_TTL_MS, posScope = false, selStore = null) {
   const secret = process.env.SUPABASE_JWT_SECRET;
   if (!secret || !u) return undefined;
   const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
   const now = Math.floor(Date.now() / 1000);
   const head = b64({ alg: "HS256", typ: "JWT" });
-  const body = b64({ aud: "authenticated", role: "authenticated", iss: "supabase", sub: String(u.id), iat: now, exp: now + Math.floor(ttlMs / 1000), erp_role: posScope && u.role === "admin" ? "store_staff" : (u.role || "staff"), erp_uid: String(u.id), ...(posScope ? { erp_scope: "pos" } : {}) });
+  const body = b64({ aud: "authenticated", role: "authenticated", iss: "supabase", sub: String(u.id), iat: now, exp: now + Math.floor(ttlMs / 1000), erp_role: posScope && u.role === "admin" ? "store_staff" : (u.role || "staff"), erp_uid: String(u.id), ...(posScope ? { erp_scope: "pos", erp_stores: storesClaim(u, selStore) } : {}) });
   const sig = crypto.createHmac("sha256", secret).update(head + "." + body).digest("base64url");
   return head + "." + body + "." + sig;
 }
@@ -946,7 +957,7 @@ export default async function handler(req, res) {
       res.status(200).json({
         success: true,
         user: { id: matched.id, name: matched.name, role: matched.role, store_id: matched.store_id },
-        ...(action === "pin-login" ? { session: signPayload({ p: "session", uid: matched.id, exp: Date.now() + POS_SESSION_TTL_MS }), dbToken: mintDbToken(matched, POS_SESSION_TTL_MS, true) } : {}),
+        ...(action === "pin-login" ? { session: signPayload({ p: "session", uid: matched.id, exp: Date.now() + POS_SESSION_TTL_MS }), dbToken: mintDbToken(matched, POS_SESSION_TTL_MS, true, storeId ? String(storeId).slice(0, 40) : null) } : {}),
       });
     } catch (e) { console.error("pin error:", e); res.status(500).json({ error: "PIN驗證時發生錯誤" }); }
     return;
